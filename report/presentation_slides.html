@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ML-KEM NTT Accelerator — Presentation</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap');
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background-color: #0f172a;
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    color: #1e293b;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 32px;
+    padding: 32px 16px;
+  }
+
+  .slide {
+    width: 1280px;
+    height: 720px;
+    background: #ffffff;
+    border-radius: 16px;
+    box-shadow: 0 20px 40px rgba(0,0,0,0.3);
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    padding: 48px 56px;
+    page-break-after: always;
+  }
+
+  /* Slide 1: Cover */
+  .slide-cover {
+    background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 50%, #bbf7d0 100%);
+    justify-content: center;
+  }
+  .cover-decor {
+    position: absolute;
+    right: -40px;
+    top: -40px;
+    width: 480px;
+    height: 480px;
+    background: radial-gradient(circle, rgba(34,197,94,0.2) 0%, rgba(255,255,255,0) 70%);
+    border-radius: 50%;
+  }
+  .cover-title {
+    font-size: 50px;
+    font-weight: 800;
+    color: #166534;
+    line-height: 1.15;
+    margin-bottom: 12px;
+    max-width: 900px;
+  }
+  .cover-subtitle {
+    font-size: 22px;
+    color: #15803d;
+    font-weight: 600;
+    margin-bottom: 32px;
+  }
+  .meta-box {
+    background: rgba(255,255,255,0.85);
+    backdrop-filter: blur(8px);
+    border: 1px solid #86efac;
+    border-radius: 12px;
+    padding: 20px 28px;
+    max-width: 580px;
+  }
+  .meta-item {
+    font-size: 15px;
+    color: #334155;
+    margin-bottom: 6px;
+  }
+  .meta-item strong { color: #0f172a; }
+
+  /* Slide Headers */
+  .slide-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 28px;
+    border-bottom: 2px solid #e2e8f0;
+    padding-bottom: 12px;
+  }
+  .slide-title {
+    font-size: 32px;
+    font-weight: 800;
+    color: #166534;
+  }
+  .slide-num {
+    font-size: 14px;
+    font-weight: 700;
+    color: #94a3b8;
+  }
+
+  /* Grid Layouts */
+  .grid-2x2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    flex: 1;
+  }
+  .feature-card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-left: 6px solid #22c55e;
+    border-radius: 12px;
+    padding: 22px 24px;
+    display: flex;
+    gap: 18px;
+    align-items: flex-start;
+  }
+  .badge-num {
+    background: #22c55e;
+    color: #ffffff;
+    font-size: 18px;
+    font-weight: 800;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .card-content h3 {
+    font-size: 18px;
+    color: #0f172a;
+    font-weight: 700;
+    margin-bottom: 6px;
+  }
+  .card-content p {
+    font-size: 13.5px;
+    color: #475569;
+    line-height: 1.5;
+  }
+
+  /* 3-card Layout */
+  .grid-3 {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 24px;
+    flex: 1;
+  }
+  .app-card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .app-icon {
+    font-size: 36px;
+    margin-bottom: 12px;
+  }
+  .app-card h3 {
+    font-size: 18px;
+    color: #166534;
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+  .app-card p {
+    font-size: 13.5px;
+    color: #475569;
+    line-height: 1.5;
+  }
+
+  /* Code Slides */
+  .code-container {
+    background: #0f172a;
+    color: #f8fafc;
+    border-radius: 10px;
+    padding: 16px 20px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    line-height: 1.45;
+    flex: 1;
+    overflow: hidden;
+    white-space: pre;
+    box-shadow: inset 0 2px 8px rgba(0,0,0,0.5);
+  }
+  .code-split {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    flex: 1;
+  }
+
+  /* Image Containers */
+  .img-container {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: #000000;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid #cbd5e1;
+  }
+  .img-container img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+  }
+  .img-container-light {
+    background: #ffffff;
+  }
+
+  /* Table styling */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    margin-top: 8px;
+  }
+  th, td {
+    padding: 9px 12px;
+    text-align: left;
+    border-bottom: 1px solid #e2e8f0;
+  }
+  th {
+    background-color: #f1f5f9;
+    color: #0f172a;
+    font-weight: 700;
+  }
+  tr:hover { background-color: #f8fafc; }
+
+  @media print {
+    body { background: none; padding: 0; }
+    .slide {
+      box-shadow: none;
+      border-radius: 0;
+      page-break-after: always;
+      width: 100vw;
+      height: 100vh;
+    }
+  }
+</style>
+</head>
+<body>
+
+<!-- SLIDE 1: COVER -->
+<div class="slide slide-cover">
+  <div class="cover-decor"></div>
+  <h1 class="cover-title">Configurable FPGA-Based NTT Accelerator for Post-Quantum ML-KEM</h1>
+  <div class="cover-subtitle">Hardware Architecture, Barrett Arithmetic & Comprehensive System Verification</div>
+  <div class="meta-box">
+    <div class="meta-item"><strong>Course:</strong> Advanced Digital Design & Cryptographic Engineering</div>
+    <div class="meta-item"><strong>Specification:</strong> NIST FIPS 203 (Module-Lattice-Based Key-Encapsulation Mechanism)</div>
+    <div class="meta-item"><strong>Team Division:</strong></div>
+    <div class="meta-item" style="padding-left: 16px;">• <strong>Person 1:</strong> NTT Architecture, Memory & Control Integration</div>
+    <div class="meta-item" style="padding-left: 16px;">• <strong>Person 2:</strong> High-Speed Modular Arithmetic (Barrett Reduction, Mul/Add/Sub)</div>
+    <div class="meta-item" style="padding-left: 16px;">• <strong>Person 3:</strong> System-Level Verification, Stress Testing & FPGA Synthesis</div>
+  </div>
+</div>
+
+<!-- SLIDE 2: PROJECT OVERVIEW -->
+<div class="slide">
+  <div class="slide-header">
+    <div class="slide-title">Project Overview</div>
+    <div class="slide-num">02 / 11</div>
+  </div>
+  <p style="font-size: 16px; color: #475569; margin-bottom: 24px; line-height: 1.6;">
+    This project presents a high-throughput, resource-efficient hardware accelerator for the <strong>256-point Number Theoretic Transform (NTT)</strong> required by <strong>ML-KEM (formerly CRYSTALS-Kyber)</strong>. The accelerator forms the computational backbone of quantum-safe cryptographic key exchange.
+  </p>
+  <div class="grid-2x2">
+    <div class="feature-card">
+      <div class="badge-num" style="background: #0284c7;">⚡</div>
+      <div class="card-content">
+        <h3>Radix-2 Cooley-Tukey Engine</h3>
+        <p>In-place transform architecture executing 7 stages (896 butterfly operations) with conflict-free memory access and dedicated FSM control.</p>
+      </div>
+    </div>
+    <div class="feature-card">
+      <div class="badge-num" style="background: #16a34a;">➗</div>
+      <div class="card-content">
+        <h3>Fast Barrett Modular Arithmetic</h3>
+        <p>Division-free modular reduction modulo Q=3329 utilizing precomputed scaling constants (M=5039, K=24) mapping cleanly into DSP slices.</p>
+      </div>
+    </div>
+    <div class="feature-card">
+      <div class="badge-num" style="background: #d97706;">💾</div>
+      <div class="card-content">
+        <h3>True Dual-Port BRAM & Twiddle ROM</h3>
+        <p>Dual-port 256x12-bit coefficient memory enabling simultaneous 2-point reads and writes; 128 verified FIPS 203 twiddle factors in combinational ROM.</p>
+      </div>
+    </div>
+    <div class="feature-card">
+      <div class="badge-num" style="background: #9333ea;">🛡️</div>
+      <div class="card-content">
+        <h3>100% Verified Cryptographic Core</h3>
+        <p>Self-checking testbenches validating arithmetic, sequencing, corner cases, and 15 multi-vector tests with 0 mismatches against Python reference.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SLIDE 3: SYSTEM FEATURES -->
+<div class="slide">
+  <div class="slide-header">
+    <div class="slide-title">Features of the System</div>
+    <div class="slide-num">03 / 11</div>
+  </div>
+  <div class="grid-2x2">
+    <div class="feature-card">
+      <div class="badge-num">01</div>
+      <div class="card-content">
+        <h3>NIST FIPS 203 Compliance</h3>
+        <p>Strictly adheres to standard parameters (N=256, Q=3329) and the official incomplete 7-stage NTT algorithm using the root of unity &psi;=17 in Z_3329.</p>
+      </div>
+    </div>
+    <div class="feature-card">
+      <div class="badge-num">02</div>
+      <div class="card-content">
+        <h3>High-Speed Modular Multiplier</h3>
+        <p>Achieves 1-clock-cycle registered latency without timing-violating iterative divisions, running at frequencies up to 100 MHz+ on Xilinx Artix-7.</p>
+      </div>
+    </div>
+    <div class="feature-card">
+      <div class="badge-num">03</div>
+      <div class="card-content">
+        <h3>In-Place Conflict-Free Storage</h3>
+        <p>True Dual-Port RAM structure updates coefficient pairs (a', b') in-place during each butterfly, eliminating secondary buffer overhead.</p>
+      </div>
+    </div>
+    <div class="feature-card">
+      <div class="badge-num">04</div>
+      <div class="card-content">
+        <h3>Deterministic FSM Handshake</h3>
+        <p>Clean control interface (start, busy, done) with cycle-accurate timing (exactly 3,585 cycles per 256-point NTT) and instant reset recovery.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SLIDE 4: APPLICATIONS -->
+<div class="slide">
+  <div class="slide-header">
+    <div class="slide-title">Applications & Impact</div>
+    <div class="slide-num">04 / 11</div>
+  </div>
+  <div class="grid-3">
+    <div class="app-card">
+      <div>
+        <div class="app-icon">🔐</div>
+        <h3>Post-Quantum TLS 1.3</h3>
+        <p>Accelerates quantum-safe key exchange in TLS 1.3 handshakes for web servers, banking gateways, and VPN appliances against quantum decryption threats.</p>
+      </div>
+      <div style="font-size: 12px; font-weight: 700; color: #166534; margin-top: 12px;">ML-KEM-512 / 768 / 1024</div>
+    </div>
+    <div class="app-card">
+      <div>
+        <div class="app-icon">🛰️</div>
+        <h3>Aerospace & Defense FPGA</h3>
+        <p>Provides tamper-resistant, quantum-immune secure boot and authenticated telemetry links for satellite constellations and avionics payloads.</p>
+      </div>
+      <div style="font-size: 12px; font-weight: 700; color: #166534; margin-top: 12px;">Low-Latency Cryptoprocessors</div>
+    </div>
+    <div class="app-card">
+      <div>
+        <div class="app-icon">📱</div>
+        <h3>Embedded IoT & Edge AI</h3>
+        <p>Ultra-compact footprint (< 200 LUTs, 1 BRAM, 4 DSPs) fits comfortably inside cost-constrained Edge microcontrollers and smart sensors.</p>
+      </div>
+      <div style="font-size: 12px; font-weight: 700; color: #166534; margin-top: 12px;">Edge Hardware Security</div>
+    </div>
+  </div>
+</div>
+
+<!-- SLIDE 5: BLOCK DIAGRAM & FLOWCHART -->
+<div class="slide">
+  <div class="slide-header">
+    <div class="slide-title">System Architecture & Flowchart</div>
+    <div class="slide-num">05 / 11</div>
+  </div>
+  <div class="img-container img-container-light">
+    <img src="diagrams/system_flowchart_block_diagram.png" alt="Architecture Block Diagram and Flowchart">
+  </div>
+</div>
+
+<!-- SLIDE 6: RTL CODE — TOP LEVEL & BUTTERFLY -->
+<div class="slide">
+  <div class="slide-header">
+    <div class="slide-title">SystemVerilog RTL: Core & Butterfly</div>
+    <div class="slide-num">06 / 11</div>
+  </div>
+  <div class="code-split">
+    <div class="code-container">// rtl/ntt/butterfly.sv (Person 1 + Person 2)
+module butterfly #(parameter int Q = 3329, WIDTH = 12)(
+    input  logic             clk, rst, valid_in,
+    input  logic [WIDTH-1:0] a_in, b_in, zeta_in,
+    output logic             valid_out,
+    output logic [WIDTH-1:0] a_out, b_out
+);
+    logic [WIDTH-1:0] a_pipe, t_mul;
+    logic             mul_valid_out;
+
+    // 1-cycle pipeline delay for operand a
+    always_ff @(posedge clk) begin
+        if (rst) a_pipe <= '0;
+        else if (valid_in) a_pipe <= a_in;
+    end
+
+    // Person 2: Production Barrett Multiplier
+    mod_mul #(.Q(Q), .WIDTH(WIDTH)) u_mod_mul (
+        .clk(clk), .rst(rst), .valid_in(valid_in),
+        .a(b_in), .b(zeta_in),
+        .valid_out(mul_valid_out), .result(t_mul)
+    );
+
+    // Person 2: Modular Addition & Subtraction
+    mod_add #(.Q(Q), .WIDTH(WIDTH)) u_mod_add (
+        .clk(clk), .rst(rst), .valid_in(mul_valid_out),
+        .a(a_pipe), .b(t_mul),
+        .valid_out(), .result(a_out)
+    );
+    mod_sub #(.Q(Q), .WIDTH(WIDTH)) u_mod_sub (
+        .clk(clk), .rst(rst), .valid_in(mul_valid_out),
+        .a(a_pipe), .b(t_mul),
+        .valid_out(valid_out), .result(b_out)
+    );
+endmodule</div>
+    <div class="code-container">// rtl/ntt/ntt_core.sv (Top-Level Host Interface)
+module ntt_core #(parameter int Q=3329, WIDTH=12, N=256)(
+    input  logic             clk, rst, start,
+    output logic             busy, done,
+    // Host Write Port
+    input  logic             load_valid,
+    input  logic [7:0]       load_addr,
+    input  logic [WIDTH-1:0] load_data,
+    output logic             load_ready,
+    // Host Read Port
+    input  logic [7:0]       read_addr,
+    output logic [WIDTH-1:0] read_data
+);
+    // Port Multiplexing: Host Access vs NTT Execution
+    always_comb begin
+        if (ctrl_busy) begin
+            mem_we_a    = ctrl_mem_we;
+            mem_addr_a  = ctrl_mem_addr_a;
+            mem_wdata_a = bfly_a_out;
+            mem_we_b    = ctrl_mem_we;
+            mem_addr_b  = ctrl_mem_addr_b;
+            mem_wdata_b = bfly_b_out;
+        end else begin
+            mem_we_a    = load_valid;
+            mem_addr_a  = load_valid ? load_addr : read_addr;
+            mem_wdata_a = load_data;
+            mem_we_b    = 1'b0;
+            mem_addr_b  = '0;
+            mem_wdata_b = '0;
+        end
+    end
+    // Instantiates: controller, memory, twiddle_rom, butterfly
+endmodule</div>
+  </div>
+</div>
+
+<!-- SLIDE 7: RTL CODE — BARRETT REDUCTION & MODULAR ARITHMETIC -->
+<div class="slide">
+  <div class="slide-header">
+    <div class="slide-title">SystemVerilog RTL: Modular Arithmetic (Person 2)</div>
+    <div class="slide-num">07 / 11</div>
+  </div>
+  <div class="code-split">
+    <div class="code-container">// rtl/arith/barrett_reduce.sv (Division-Free Reduction)
+module barrett_reduce #(
+    parameter int Q = 3329, K = 24, M = 5039,
+    parameter int IN_WIDTH = 24, OUT_WIDTH = 12
+)(
+    input  logic                 clk, rst, valid_in,
+    input  logic [IN_WIDTH-1:0]  p_in,
+    output logic                 valid_out,
+    output logic [OUT_WIDTH-1:0] r_out
+);
+    logic [IN_WIDTH+13-1:0] pm_product;
+    logic [13:0]            q_est;
+    logic [IN_WIDTH-1:0]    q_times_q;
+    logic [IN_WIDTH:0]      r_temp;
+    logic [OUT_WIDTH-1:0]   r_reduced;
+
+    always_comb begin
+        // Division-free quotient estimation: (P * 5039) >> 24
+        pm_product = p_in * M;
+        q_est      = pm_product[IN_WIDTH+13-1:K];
+        q_times_q  = q_est * Q;
+        r_temp     = {1'b0, p_in} - {1'b0, q_times_q};
+        
+        // Single corrective subtraction guaranteed for all P
+        if (r_temp >= Q) r_reduced = r_temp - Q;
+        else             r_reduced = r_temp[OUT_WIDTH-1:0];
+    end
+    assign valid_out = valid_in;
+    assign r_out     = r_reduced;
+endmodule</div>
+    <div class="code-container">// rtl/arith/mod_add.sv & mod_sub.sv
+module mod_add #(parameter int Q = 3329, WIDTH = 12)(
+    input  logic [WIDTH-1:0] a, b,
+    output logic [WIDTH-1:0] result
+);
+    logic [WIDTH:0] sum_raw;
+    always_comb begin
+        sum_raw = {1'b0, a} + {1'b0, b};
+        result  = (sum_raw >= Q) ? (sum_raw - Q) : sum_raw[WIDTH-1:0];
+    end
+endmodule
+
+module mod_sub #(parameter int Q = 3329, WIDTH = 12)(
+    input  logic [WIDTH-1:0] a, b,
+    output logic [WIDTH-1:0] result
+);
+    logic [WIDTH:0] diff_add_q;
+    always_comb begin
+        diff_add_q = ({1'b0, a} + Q) - {1'b0, b};
+        result     = (a >= b) ? (a - b) : diff_add_q[WIDTH-1:0];
+    end
+endmodule</div>
+  </div>
+</div>
+
+<!-- SLIDE 8: RTL CODE — CONTROLLER & MEMORY -->
+<div class="slide">
+  <div class="slide-header">
+    <div class="slide-title">SystemVerilog RTL: FSM Sequencer & RAM</div>
+    <div class="slide-num">08 / 11</div>
+  </div>
+  <div class="code-split">
+    <div class="code-container">// rtl/ntt/ntt_controller.sv (Address Sequencer & FSM)
+module ntt_controller #(parameter int NUM_STAGES = 7)(
+    input  logic       clk, rst, start,
+    output logic       busy, done, mem_we, bfly_valid_in,
+    output logic [7:0] mem_addr_a, mem_addr_b,
+    output logic [6:0] twiddle_addr
+);
+    typedef enum logic [2:0] {IDLE, READ, CALC, WRITE, DONE} state_t;
+    state_t state_q, state_d;
+    logic [2:0] stage_q; logic [6:0] bfly_q;
+
+    // FIPS 203 Cooley-Tukey Address Generation Logic
+    always_comb begin
+        len_val      = 8'd128 >> stage_q;
+        block_idx    = bfly_q >> (7 - stage_q);
+        offset_val   = {1'b0, bfly_q} & (len_val - 8'd1);
+        start_idx    = block_idx << (8 - stage_q);
+        mem_addr_a   = start_idx | offset_val;
+        mem_addr_b   = mem_addr_a + len_val;
+        twiddle_addr = (7'd1 << stage_q) | block_idx;
+    end
+    // FSM transitions: READ -> CALC -> WRITE -> next butterfly
+endmodule</div>
+    <div class="code-container">// rtl/ntt/ntt_memory.sv (True Dual-Port BRAM)
+module ntt_memory #(parameter int WIDTH=12, DEPTH=256)(
+    input  logic                  clk,
+    // Port A (Read / Write)
+    input  logic                  we_a,
+    input  logic [7:0]            addr_a,
+    input  logic [WIDTH-1:0]      wdata_a,
+    output logic [WIDTH-1:0]      rdata_a,
+    // Port B (Read / Write)
+    input  logic                  we_b,
+    input  logic [7:0]            addr_b,
+    input  logic [WIDTH-1:0]      wdata_b,
+    output logic [WIDTH-1:0]      rdata_b
+);
+    // Inferred True Dual-Port Block RAM
+    (* ram_style = "block" *) logic [WIDTH-1:0] mem [DEPTH-1:0];
+
+    always_ff @(posedge clk) begin
+        if (we_a) mem[addr_a] <= wdata_a;
+        rdata_a <= mem[addr_a];
+    end
+    always_ff @(posedge clk) begin
+        if (we_b) mem[addr_b] <= wdata_b;
+        rdata_b <= mem[addr_b];
+    end
+endmodule</div>
+  </div>
+</div>
+
+<!-- SLIDE 9: SIMULATION WAVEFORMS -->
+<div class="slide">
+  <div class="slide-header">
+    <div class="slide-title">Simulation Waveforms</div>
+    <div class="slide-num">09 / 11</div>
+  </div>
+  <div class="img-container">
+    <img src="waveforms/ntt_simulation_waveform.png" alt="Simulation Waveform">
+  </div>
+</div>
+
+<!-- SLIDE 10: GATE LEVEL NETLIST & SYNTHESIS -->
+<div class="slide">
+  <div class="slide-header">
+    <div class="slide-title">Gate-Level Netlist & FPGA Synthesis Results</div>
+    <div class="slide-num">10 / 11</div>
+  </div>
+  <div style="display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 24px; flex: 1;">
+    <div class="img-container img-container-light">
+      <img src="schematics/gate_level_netlist.png" alt="Gate Level Netlist Schematic">
+    </div>
+    <div style="display: flex; flex-direction: column; justify-content: center;">
+      <h3 style="font-size: 18px; color: #166534; margin-bottom: 8px;">Post-Synthesis Utilization (Artix-7 xc7a100t)</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Resource</th>
+            <th>Used</th>
+            <th>Available</th>
+            <th>Utilization</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Slice LUTs</strong></td>
+            <td><strong>189</strong></td>
+            <td>63,400</td>
+            <td><strong>0.30%</strong></td>
+          </tr>
+          <tr>
+            <td><strong>Slice Registers (FF)</strong></td>
+            <td><strong>40</strong></td>
+            <td>126,800</td>
+            <td><strong>0.03%</strong></td>
+          </tr>
+          <tr>
+            <td><strong>Block RAM (RAMB18E1)</strong></td>
+            <td><strong>1</strong></td>
+            <td>270</td>
+            <td><strong>0.37%</strong></td>
+          </tr>
+          <tr>
+            <td><strong>DSP Slices (DSP48E1)</strong></td>
+            <td><strong>4</strong></td>
+            <td>240</td>
+            <td><strong>1.67%</strong></td>
+          </tr>
+          <tr>
+            <td><strong>Latency</strong></td>
+            <td colspan="3"><strong>3,585 Clock Cycles (35.85 &mu;s @ 100MHz)</strong></td>
+          </tr>
+          <tr>
+            <td><strong>Throughput</strong></td>
+            <td colspan="3"><strong>27,894 Transforms / sec</strong></td>
+          </tr>
+        </tbody>
+      </table>
+      <div style="margin-top: 14px; font-size: 12px; color: #64748b; line-height: 1.4;">
+        * Note: Integrating Barrett reduction reduced logic LUT count from 373 to 189 (-49% reduction) while maintaining 100% mathematical accuracy across all 15 test vectors.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SLIDE 11: CONCLUSION / THANK YOU -->
+<div class="slide slide-cover" style="text-align: center; align-items: center;">
+  <div style="font-size: 64px; margin-bottom: 16px;">🌱</div>
+  <h1 style="font-size: 56px; font-weight: 800; color: #166534; margin-bottom: 12px;">Thank You!</h1>
+  <p style="font-size: 20px; color: #15803d; font-weight: 600; max-width: 600px; margin-bottom: 24px;">
+    Configurable FPGA-Based NTT Accelerator for Post-Quantum ML-KEM
+  </p>
+  <div style="background: rgba(255,255,255,0.9); padding: 14px 28px; border-radius: 30px; border: 1px solid #86efac; font-size: 15px; color: #334155;">
+    Repository: <strong>github.com/Nikhil-r-projects/Adv-project-</strong>
+  </div>
+</div>
+
+</body>
+</html>

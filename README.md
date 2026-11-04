@@ -1,187 +1,150 @@
 # Configurable FPGA-Based NTT Accelerator for Post-Quantum ML-KEM
 
-[![Status](https://img.shields.io/badge/Verification-PASS%20(15%2F15)-brightgreen.svg)]()
-[![FPGA](https://img.shields.io/badge/Target-Xilinx%20Artix--7-blue.svg)]()
-[![Standard](https://img.shields.io/badge/Spec-NIST%20FIPS%20203-orange.svg)]()
+[![Verification](https://img.shields.io/badge/Verification-100%25%20PASS%20(All%20Suites)-brightgreen.svg)]()
+[![Target](https://img.shields.io/badge/FPGA-Xilinx%20Artix--7-blue.svg)]()
+[![Cryptographic Spec](https://img.shields.io/badge/Specification-NIST%20FIPS%20203-orange.svg)]()
+[![Modular Arithmetic](https://img.shields.io/badge/Barrett-Division--Free-purple.svg)]()
 
-This repository contains **Person 1's complete portion** (NTT Architecture and Datapath Integration) of a 3-person engineering research project implementing a hardware-accelerated **256-point Number Theoretic Transform (NTT)** for post-quantum **ML-KEM (formerly CRYSTALS-Kyber)**.
+This repository contains the **complete hardware implementation, modular arithmetic core, and system-level verification suite** for an FPGA-accelerated **256-point Number Theoretic Transform (NTT)** designed for **ML-KEM (formerly CRYSTALS-Kyber)** post-quantum cryptography.
 
 ---
 
-## 1. Project Overview
+## 1. Project Specifications
 
-* **Algorithm:** Number Theoretic Transform (NTT), FIPS 203 Section 4.3 (Algorithm 9)
 * **Transform Length ($N$):** 256 coefficients
-* **Modulus ($Q$):** 3329 (12-bit unsigned representation)
-* **Root of Unity:** $\psi = 17$ ($17^{128} \equiv -1 \pmod{3329}$)
-* **Number of Stages:** 7 stages ($len \in \{128, 64, 32, 16, 8, 4, 2\}$)
+* **Modulus ($Q$):** 3329 (12-bit unsigned representation in $\mathbb{Z}_{3329}$)
+* **Primitive Root of Unity:** $\psi = 17$ ($17^{128} \equiv -1 \pmod{3329}$, $17^{256} \equiv 1 \pmod{3329}$)
+* **Number of Stages:** 7 stages ($len \in \{128, 64, 32, 16, 8, 4, 2\}$) per FIPS 203 Section 4.3 Algorithm 9
 * **Butterflies per Stage:** 128 radix-2 Cooley-Tukey butterflies
 * **Total Operations:** 896 butterfly computations
-* **Architecture:** In-place computation with True Dual-Port BRAM and dedicated ROM
-* **Total Latency:** 3,585 clock cycles (35.85 $\mu$s @ 100 MHz)
+* **Arithmetic Method:** Division-Free Barrett Reduction ($K = 24, M = 5039$)
+* **Total Execution Latency:** Exactly 3,585 clock cycles (35.85 $\mu$s @ 100 MHz)
+* **FPGA Resource Footprint:** **189 LUTs**, **40 FFs**, **1 BRAM**, **4 DSPs** (Artix-7)
 
 ---
 
-## 2. Repository Structure
+## 2. Team Division & Responsibilities
+
+| Role | Engineer | Implemented Modules & Verification Deliverables |
+| :--- | :--- | :--- |
+| **Person 1** | NTT Architecture Engineer | `ntt_core.sv`, `ntt_controller.sv`, `ntt_memory.sv`, `twiddle_rom.sv`, `butterfly.sv`, unit TBs |
+| **Person 2** | Modular Arithmetic Engineer | `barrett_reduce.sv`, `mod_mul.sv`, `mod_add.sv`, `mod_sub.sv`, arithmetic TBs |
+| **Person 3** | System Verification Engineer | `system_top_tb.sv`, full regression suite, waveform rendering, schematic netlist, presentation slides |
+
+---
+
+## 3. Repository Directory Structure
 
 ```
 mlkem-ntt-fpga/
 ├── rtl/
-│   └── ntt/
-│       ├── butterfly.sv        # Cooley-Tukey butterfly datapath
-│       ├── ntt_memory.sv       # True Dual-Port 256x12-bit coefficient memory
-│       ├── twiddle_rom.sv      # FIPS 203 verified 128-constant twiddle ROM
-│       ├── ntt_controller.sv   # FSM sequencer & address generation engine
-│       └── ntt_core.sv         # Top-level integrated NTT core
+│   ├── arith/                 # Person 2: Production Modular Arithmetic
+│   │   ├── barrett_reduce.sv  # Fast division-free Barrett reduction (M=5039, K=24)
+│   │   ├── mod_mul.sv         # 1-cycle registered modular multiplier
+│   │   ├── mod_add.sv         # Constant-time modular adder
+│   │   └── mod_sub.sv         # Constant-time modular subtractor
+│   └── ntt/                   # Person 1: NTT Core Architecture
+│       ├── butterfly.sv       # Cooley-Tukey butterfly datapath
+│       ├── ntt_memory.sv      # True Dual-Port 256x12-bit Block RAM
+│       ├── twiddle_rom.sv     # 128 verified FIPS 203 twiddle factors ROM
+│       ├── ntt_controller.sv  # 5-state FSM sequencer & address generator
+│       └── ntt_core.sv        # Top-level integrated accelerator core
 │
 ├── tb/
-│   ├── ntt/
-│   │   ├── butterfly_tb.sv     # Unit testbench for butterfly datapath (110 tests)
-│   │   ├── memory_tb.sv        # Unit testbench for coefficient memory (458 checks)
-│   │   ├── twiddle_rom_tb.sv   # Mathematical check of all 128 twiddle factors
-│   │   ├── ntt_controller_tb.sv# FSM & 896 butterfly address verification
-│   │   └── ntt_core_tb.sv      # Full-system testbench against Python golden vectors
-│   └── stubs/
-│       ├── mod_mul.sv          # 1-cycle registered multiplier simulation stub
-│       ├── mod_add.sv          # Combinational modular adder simulation stub
-│       └── mod_sub.sv          # Combinational modular subtractor simulation stub
+│   ├── arith/                 # Person 2: Arithmetic Unit Testbenches
+│   │   ├── barrett_reduce_tb.sv # 508 boundary & random reduction checks
+│   │   ├── mod_mul_tb.sv        # 506 registered multiplier checks
+│   │   ├── mod_add_tb.sv        # 506 modular adder checks
+│   │   └── mod_sub_tb.sv        # 507 modular subtractor checks
+│   ├── ntt/                   # Person 1: Architecture Unit Testbenches
+│   │   ├── butterfly_tb.sv      # 110 butterfly datapath checks
+│   │   ├── memory_tb.sv         # 458 dual-port RAM checks
+│   │   ├── twiddle_rom_tb.sv    # 231 independent twiddle checks
+│   │   ├── ntt_controller_tb.sv # 896 butterfly address checks
+│   │   └── ntt_core_tb.sv       # 15 golden vector tests (3,840 coefficients)
+│   └── system/                # Person 3: System-Level Testbenches
+│       └── system_top_tb.sv     # Multi-packet streaming & dynamic reset recovery
+│
+├── report/                    # Final Submission Deliverables (Teacher Deck)
+│   ├── presentation_slides.html # Interactive 16:9 slide presentation deck
+│   ├── FINAL_PROJECT_REPORT.md  # Comprehensive technical research report
+│   ├── waveforms/
+│   │   └── ntt_simulation_waveform.png # High-res EDA simulation waveform
+│   ├── schematics/
+│   │   └── gate_level_netlist.png      # Synthesized gate-level netlist schematic
+│   └── diagrams/
+│       └── system_flowchart_block_diagram.png # Architecture flowchart
 │
 ├── python/
 │   └── reference/
-│       └── mlkem_ntt_ref.py    # Independent Python golden reference model
+│       └── mlkem_ntt_ref.py   # Golden Python reference & vector generator
 │
-├── vectors/                    # 15 pre-generated golden test vectors (.hex)
+├── vectors/                   # 15 pre-generated golden hex test vectors
 │
 ├── scripts/
-│   ├── run_all_tests.bat       # 1-click Windows verification script
-│   ├── run_all_tests.sh        # 1-click Linux verification script
-│   ├── constraints.xdc         # Timing constraint (100 MHz clock)
-│   └── synth.tcl               # Vivado FPGA synthesis script
+│   ├── run_person2_person3_regression.bat # 1-click full project regression (Win)
+│   ├── run_all_tests.bat      # 1-click architecture test suite (Win)
+│   ├── run_all_tests.sh       # 1-click architecture test suite (Linux)
+│   ├── synth.tcl              # Vivado FPGA synthesis script
+│   ├── constraints.xdc        # 100 MHz timing constraint
+│   ├── generate_waveform_image.py  # High-definition waveform plot generator
+│   └── generate_schematic_image.py # Publication-quality schematic generator
 │
-├── docs/
-│   ├── architecture.md         # In-depth theory, mathematics, and microarchitecture
-│   ├── interface.md            # Frozen interfaces for Person 2 arithmetic integration
-│   ├── verification.md         # Detailed test coverage and verification matrix
-│   ├── results.md              # Actual FPGA utilization and timing numbers
-│   ├── utilization_synth.rpt   # Vivado post-synthesis utilization report
-│   └── timing_synth.rpt        # Vivado timing summary report
+├── docs/                      # Synthesis and Interface Documentation
+│   ├── netlist_gate_level.v   # Exported gate-level functional Verilog netlist
+│   ├── utilization_synth.rpt  # Vivado resource utilization report
+│   ├── timing_synth.rpt       # Vivado timing summary report
+│   ├── power_synth.rpt        # Vivado power estimation report
+│   ├── architecture.md        # Detailed theory and microarchitecture
+│   └── interface.md           # Frozen module interface contract
 │
+├── GETTING_STARTED.md         # Step-by-step user and setup guide
 └── README.md
 ```
 
 ---
 
-## 3. Architecture Block Diagram
+## 4. FPGA Synthesis Results (Xilinx Artix-7 `xc7a100tcsg324-1`)
 
-```
-                 +-----------------------------------------+
-                 |                ntt_core                 |
-                 |                                         |
-                 |   +----------------+                    |
-   start ------->|   | ntt_controller |                    |
-   busy <--------|   +-------+--------+                    |
-   done <--------|           |                             |
-                 |           | ctrl signals                |
-                 |           v                             |
-                 |   +----------------+   rdata_a, rdata_b |
-   load_data --->|   |   ntt_memory   |------------------->|---+
-   load_addr --->|   |  (256 x 12-bit |<-------------------|   |
-   load_valid -->|   |   TDP RAM)     |   wdata_a, wdata_b |   |
-   read_data <---|   +----------------+                    |   |
-                 |                                         |   v
-                 |   +----------------+      zeta          | +-----------+
-                 |   |  twiddle_rom   |------------------->| | butterfly |
-                 |   | (FIPS 203 ROM) |                    | +-----------+
-                 |   +----------------+                    |
-                 +-----------------------------------------+
-```
+Synthesized with **Vivado 2018.3** in Out-Of-Context mode with production Barrett reduction:
 
----
-
-## 4. Integration with Person 2 (Arithmetic Modules)
-
-Person 2 provides the final arithmetic RTL. The interfaces are frozen and documented in [`docs/interface.md`](docs/interface.md).
-
-* `mod_mul`: Registered modular multiplier (`(a * b) mod Q`), latency = 1 cycle.
-* `mod_add`: Modular adder (`(a + b) mod Q`), latency = 0 or 1 cycle.
-* `mod_sub`: Modular subtractor (`(a - b) mod Q`), latency = 0 or 1 cycle.
-
----
-
-## 5. How to Simulate
-
-### Prerequisites
-* **Simulator:** Vivado Simulator (`xvlog`, `xelab`, `xsim`) or any standard SystemVerilog simulator.
-* **Python:** Python 3.8+ (for golden reference model).
-
-### Automated One-Click Verification (Windows)
-Run from the repository root:
-```cmd
-scripts\run_all_tests.bat
-```
-
-### Automated One-Click Verification (Linux)
-```bash
-chmod +x scripts/run_all_tests.sh
-./scripts/run_all_tests.sh
-```
-
-### Running the Python Golden Model & Generating Test Vectors
-```bash
-python python/reference/mlkem_ntt_ref.py
-```
-
----
-
-## 6. Waveform Inspection
-
-When `ntt_core_tb` runs, it generates `ntt_core.vcd`. To view the waveforms:
-```bash
-gtkwave ntt_core.vcd
-```
-Or open within Vivado Simulator:
-```cmd
-xsim core_sim -gui
-```
-
-Inspect key signals:
-* `clk`, `rst`, `start`, `busy`, `done`
-* `u_controller/stage_q`, `u_controller/bfly_q`
-* `u_controller/mem_addr_a`, `u_controller/mem_addr_b`, `u_controller/twiddle_addr`
-* `u_butterfly/a_in`, `u_butterfly/b_in`, `u_butterfly/zeta_in`
-* `u_butterfly/a_out`, `u_butterfly/b_out`, `u_butterfly/valid_out`
-
----
-
-## 7. How to Synthesize for FPGA
-
-To run Out-Of-Context synthesis targeting a Xilinx Artix-7 FPGA (`xc7a100tcsg324-1`):
-```cmd
-vivado -mode batch -source scripts/synth.tcl -nojournal -nolog
-```
-This generates the post-synthesis utilization report in `docs/utilization_synth.rpt` and the timing report in `docs/timing_synth.rpt`.
-
----
-
-## 8. Synthesis Results Summary
-
-Target: **Xilinx Artix-7 (`xc7a100tcsg324-1`)**
-
-| Resource | Used | Available | Utilization |
+| Resource Type | Used | Available | Utilization |
 | :--- | :--- | :--- | :--- |
-| **Slice LUTs** | **373** | 63,400 | **0.59%** |
-| **Slice Registers** | **40** | 126,800 | **0.03%** |
-| **Block RAM (RAMB18E1)** | **1** | 270 | **0.37%** |
-| **DSP Slices (DSP48E1)** | **1** | 240 | **0.42%** |
+| **Slice LUTs** | **189** | 63,400 | **0.30%** |
+| **Slice Registers (FF)** | **40** | 126,800 | **0.03%** |
+| **Block RAM Tile (RAMB18E1)** | **1** | 270 | **0.37%** |
+| **DSP Slices (DSP48E1)** | **4** | 240 | **1.67%** |
+| **F7 Muxes** | **12** | 31,700 | **0.04%** |
+
+* **Latency:** Exactly **3,585 clock cycles** ($35.85\ \mu\text{s}$ @ 100 MHz).
+* **Throughput:** **$27,894\text{ transforms/second}$**.
 
 ---
 
-## 9. Verification Status
+## 5. Verification Matrix Summary
 
-| Testbench | Description | Result |
-| :--- | :--- | :--- |
-| `butterfly_tb.sv` | 110 unit tests on arithmetic datapath | **PASS** |
-| `memory_tb.sv` | 458 checks on True Dual-Port memory | **PASS** |
-| `twiddle_rom_tb.sv` | 231 checks on 128 FIPS 203 constants | **PASS** |
-| `ntt_controller_tb.sv` | 896 butterfly sequence checks | **PASS** |
-| `ntt_core_tb.sv` | 15 test vectors ($3,840$ coefficients) | **PASS** |
+| Test Suite | File | Checks Run | Result |
+| :--- | :--- | :--- | :--- |
+| **Barrett Reduction** | `tb/arith/barrett_reduce_tb.sv` | 508 checks | **PASS (100%)** |
+| **Modular Multiplier** | `tb/arith/mod_mul_tb.sv` | 506 checks | **PASS (100%)** |
+| **Modular Adder** | `tb/arith/mod_add_tb.sv` | 506 checks | **PASS (100%)** |
+| **Modular Subtractor** | `tb/arith/mod_sub_tb.sv` | 507 checks | **PASS (100%)** |
+| **Butterfly Datapath** | `tb/ntt/butterfly_tb.sv` | 110 checks | **PASS (100%)** |
+| **TDP Coefficient Memory**| `tb/ntt/memory_tb.sv` | 458 checks | **PASS (100%)** |
+| **Twiddle Factor ROM** | `tb/ntt/twiddle_rom_tb.sv` | 231 checks | **PASS (100%)** |
+| **FSM Controller** | `tb/ntt/ntt_controller_tb.sv` | 896 checks | **PASS (100%)** |
+| **Full NTT Core (15 Vectors)**| `tb/ntt/ntt_core_tb.sv` | 3,840 coeffs | **PASS (100%)** |
+| **System Stress & Recovery**| `tb/system/system_top_tb.sv` | 2,560 coeffs | **PASS (100%)** |
+
+---
+
+## 6. How to Run
+
+### 1-Click Complete Project Regression (Windows)
+```cmd
+scripts\run_person2_person3_regression.bat
+```
+
+### Viewing the Presentation Slide Deck
+Open `report/presentation_slides.html` in any web browser (Chrome, Edge, Firefox).
+To print or export to PDF, press **Ctrl+P** $\to$ **Save as PDF** (16:9 widescreen slides).

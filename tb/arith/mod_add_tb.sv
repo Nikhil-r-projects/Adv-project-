@@ -1,0 +1,102 @@
+// ============================================================================
+// File: tb/arith/mod_add_tb.sv
+// Testbench: mod_add_tb
+// Author: Person 2 — Modular Arithmetic Engineer
+// Project: Configurable FPGA-Based NTT Accelerator for Post-Quantum ML-KEM
+//
+// Description:
+//   Self-checking unit testbench for mod_add.sv.
+//   Verifies exact computation result = (a + b) mod Q across boundaries,
+//   wraparound cases (a + b >= Q), and 500 random cases.
+// ============================================================================
+
+`timescale 1ns / 1ps
+
+module mod_add_tb;
+
+    localparam int Q     = 3329;
+    localparam int WIDTH = 12;
+
+    logic             clk;
+    logic             rst;
+    logic             valid_in;
+    logic [WIDTH-1:0] a;
+    logic [WIDTH-1:0] b;
+    logic             valid_out;
+    logic [WIDTH-1:0] result;
+
+    int pass_count  = 0;
+    int error_count = 0;
+
+    mod_add #(
+        .Q         (Q),
+        .WIDTH     (WIDTH),
+        .REGISTERED(1'b0)
+    ) dut (
+        .clk      (clk),
+        .rst      (rst),
+        .valid_in (valid_in),
+        .a        (a),
+        .b        (b),
+        .valid_out(valid_out),
+        .result   (result)
+    );
+
+    task automatic check_add(input [WIDTH-1:0] val_a, input [WIDTH-1:0] val_b, input string test_name);
+        logic [WIDTH-1:0] expected_res;
+        expected_res = (val_a + val_b) % Q;
+
+        a        = val_a;
+        b        = val_b;
+        valid_in = 1'b1;
+        #5;
+
+        if (result !== expected_res) begin
+            $display("[FAIL] %s: a=%0d, b=%0d -> Got %0d, Expected %0d",
+                     test_name, val_a, val_b, result, expected_res);
+            error_count++;
+        end else begin
+            pass_count++;
+        end
+    endtask
+
+    initial begin
+        $display("==================================================");
+        $display("Starting mod_add_tb verification...");
+        $display("==================================================");
+
+        clk      = 1'b0;
+        rst      = 1'b0;
+        valid_in = 1'b0;
+        a        = '0;
+        b        = '0;
+        #10;
+
+        check_add(12'd0, 12'd0, "TC1: Zero + Zero");
+        check_add(12'd0, 12'd500, "TC2: Zero + Value");
+        check_add(12'd1000, 12'd2000, "TC3: Normal sum < Q");
+        check_add(12'd2000, 12'd2000, "TC4: Wraparound sum >= Q");
+        check_add(12'd3328, 12'd3328, "TC5: Max + Max (Q-1)+(Q-1)");
+        check_add(12'd1, 12'd3328, "TC6: Exactly Q");
+
+        for (int i = 0; i < 500; i++) begin
+            logic [WIDTH-1:0] ra, rb;
+            ra = $urandom_range(0, Q - 1);
+            rb = $urandom_range(0, Q - 1);
+            check_add(ra, rb, $sformatf("TC_RAND_%0d", i));
+        end
+
+        $display("==================================================");
+        $display("mod_add_tb Summary: Passed=%0d, Failed=%0d", pass_count, error_count);
+        $display("==================================================");
+
+        if (error_count == 0) begin
+            $display(">> MODULAR ADDER TEST PASSED <<");
+        end else begin
+            $display(">> MODULAR ADDER TEST FAILED <<");
+            $fatal(1, "Errors detected in mod_add!");
+        end
+        $finish;
+    end
+
+endmodule

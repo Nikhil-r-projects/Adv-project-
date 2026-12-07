@@ -30,6 +30,8 @@ module butterfly_tb;
     logic [WIDTH-1:0] a_in;
     logic [WIDTH-1:0] b_in;
     logic [WIDTH-1:0] zeta_in;
+    logic             mode;
+    logic             scale_en;
 
     logic             valid_out;
     logic [WIDTH-1:0] a_out;
@@ -52,6 +54,8 @@ module butterfly_tb;
         .a_in     (a_in),
         .b_in     (b_in),
         .zeta_in  (zeta_in),
+        .mode     (mode),
+        .scale_en (scale_en),
         .valid_out(valid_out),
         .a_out    (a_out),
         .b_out    (b_out)
@@ -90,6 +94,8 @@ module butterfly_tb;
         // Apply input on clock edge
         @(posedge clk);
         valid_in <= 1'b1;
+        mode     <= 1'b0;
+        scale_en <= 1'b0;
         a_in     <= a_val;
         b_in     <= b_val;
         zeta_in  <= z_val;
@@ -120,6 +126,58 @@ module butterfly_tb;
         test_num++;
     endtask
 
+    // Task: Gentleman-Sande (inverse NTT) butterfly check
+    //   a_out = (a + b) * s mod Q,  b_out = (b - a) * zeta mod Q
+    //   s = 3303 (128^-1) when scale_en = 1, else 1
+    task automatic check_gs_butterfly(
+        input [WIDTH-1:0] a_val,
+        input [WIDTH-1:0] b_val,
+        input [WIDTH-1:0] z_val,
+        input logic       scale,
+        input string      test_name
+    );
+        longint full_a;
+        longint full_b;
+        logic [WIDTH-1:0] exp_a;
+        logic [WIDTH-1:0] exp_b;
+
+        full_a = ((longint'(a_val) + longint'(b_val)) % Q) * (scale ? 3303 : 1) % Q;
+        full_b = ((longint'(b_val) + Q - longint'(a_val)) % Q) * longint'(z_val) % Q;
+        exp_a  = full_a[WIDTH-1:0];
+        exp_b  = full_b[WIDTH-1:0];
+
+        @(posedge clk);
+        valid_in <= 1'b1;
+        mode     <= 1'b1;
+        scale_en <= scale;
+        a_in     <= a_val;
+        b_in     <= b_val;
+        zeta_in  <= z_val;
+
+        @(posedge clk);
+        valid_in <= 1'b0;
+        mode     <= 1'b0;
+        scale_en <= 1'b0;
+        a_in     <= '0;
+        b_in     <= '0;
+        zeta_in  <= '0;
+
+        #1;
+        if (!valid_out) begin
+            $display("[FAIL] %s: valid_out was not asserted on expected cycle!", test_name);
+            error_count++;
+        end else if (a_out !== exp_a || b_out !== exp_b) begin
+            $display("[FAIL] %s: Inputs (a=%0d, b=%0d, zeta=%0d, scale=%0b)",
+                     test_name, a_val, b_val, z_val, scale);
+            $display("       Expected (a_out=%0d, b_out=%0d), Got (a_out=%0d, b_out=%0d)",
+                     exp_a, exp_b, a_out, b_out);
+            error_count++;
+        end else begin
+            pass_count++;
+        end
+        test_num++;
+    endtask
+
     // Main Test Sequence
     initial begin
         $display("==================================================");
@@ -132,6 +190,8 @@ module butterfly_tb;
         a_in     = '0;
         b_in     = '0;
         zeta_in  = '0;
+        mode     = 1'b0;
+        scale_en = 1'b0;
         repeat (3) @(posedge clk);
         rst = 1'b0;
         @(posedge clk);
@@ -176,6 +236,26 @@ module butterfly_tb;
             rand_z = $urandom_range(0, Q - 1);
             check_butterfly(rand_a, rand_b, rand_z, $sformatf("TC_RAND_%0d", i));
         end
+
+        // Gentleman-Sande (inverse NTT) mode: directed + 100 random checks
+        check_gs_butterfly(12'd0,    12'd0,    12'd1729, 1'b0, "GS1: All Zeros");
+        check_gs_butterfly(12'd500,  12'd100,  12'd1,    1'b0, "GS2: b < a wraparound");
+        check_gs_butterfly(12'd3328, 12'd3328, 12'd3328, 1'b0, "GS3: Max values");
+        check_gs_butterfly(12'd3000, 12'd1000, 12'd2580, 1'b0, "GS4: Sum wraparound");
+        check_gs_butterfly(12'd1,    12'd0,    12'd1652, 1'b1, "GS5: Scaled last stage");
+        check_gs_butterfly(12'd3328, 12'd3328, 12'd1652, 1'b1, "GS6: Scaled max values");
+        for (int i = 0; i < 100; i++) begin
+            logic [WIDTH-1:0] rand_a;
+            logic [WIDTH-1:0] rand_b;
+            logic [WIDTH-1:0] rand_z;
+            rand_a = $urandom_range(0, Q - 1);
+            rand_b = $urandom_range(0, Q - 1);
+            rand_z = $urandom_range(0, Q - 1);
+            check_gs_butterfly(rand_a, rand_b, rand_z, 1'(i % 2), $sformatf("GS_RAND_%0d", i));
+        end
+
+        // Back-to-back mode switch: CT right after GS must be unaffected
+        check_butterfly(12'd3000, 12'd1, 12'd500, "TC_MODE_SWITCH: CT after GS");
 
         // Final Report
         $display("==================================================");

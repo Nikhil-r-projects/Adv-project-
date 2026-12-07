@@ -25,6 +25,8 @@ This script:
   1. Computes the golden NTT.
   2. Generates test vectors (all-zero, impulse, deterministic, and 10 random vectors).
   3. Writes input and expected output vectors into vectors/ directory.
+  4. Computes the golden inverse NTT (FIPS 203 Algorithm 10) and writes
+     intt_* vectors, checking INTT(NTT(x)) == x for every vector.
 """
 
 import os
@@ -67,9 +69,34 @@ def ntt_fips203(poly):
         length //= 2
     return f
 
+# 128^-1 mod Q, applied at the end of the inverse NTT (FIPS 203 Algorithm 10)
+N_INV = 3303
+
+
+def intt_fips203(poly):
+    """
+    Computes the FIPS 203 Algorithm 10 inverse NTT (Gentleman-Sande) on a
+    256-element array in the NTT domain. Returns coefficients in [0, Q-1].
+    """
+    assert len(poly) == N, f"Polynomial must have {N} coefficients"
+    f = [x % Q for x in poly]
+    k = 127
+    length = 2
+    while length <= 128:
+        for start in range(0, N, 2 * length):
+            zeta = ZETAS[k]
+            k -= 1
+            for j in range(start, start + length):
+                t = f[j]
+                f[j] = (t + f[j + length]) % Q
+                f[j + length] = (zeta * (f[j + length] - t)) % Q
+        length *= 2
+    return [(x * N_INV) % Q for x in f]
+
+
 def write_vector(filepath, poly):
-    """Writes 256 coefficients as hexadecimal strings (one per line)."""
-    with open(filepath, 'w') as fh:
+    """Writes 256 coefficients as hexadecimal strings (one per line, LF endings)."""
+    with open(filepath, 'w', newline='\n') as fh:
         for val in poly:
             fh.write(f"{val:03X}\n")
 
@@ -107,18 +134,39 @@ def generate_all_vectors(output_dir="vectors", num_random=10, seed=12345):
         v_rand = [random.randint(0, Q - 1) for _ in range(N)]
         vectors.append((f"vec_{idx+5:03d}_random", v_rand))
 
-    manifest_path = os.path.join(output_dir, "manifest.txt")
-    with open(manifest_path, 'w') as mfh:
-        for name, in_poly in vectors:
-            out_poly = ntt_fips203(in_poly)
-            in_file  = os.path.join(output_dir, f"{name}_in.hex")
-            out_file = os.path.join(output_dir, f"{name}_exp.hex")
-            write_vector(in_file, in_poly)
-            write_vector(out_file, out_poly)
-            mfh.write(f"{name},{in_file},{out_file}\n")
-            print(f"Generated {name}: input -> {in_file}, expected -> {out_file}")
+    # Manifest paths always use '/' so the same file works on Windows and Linux
+    def rel(fname):
+        return f"{output_dir}/{fname}"
 
-    print(f"\nSuccessfully generated {len(vectors)} test vector pairs in '{output_dir}'.")
+    manifest_path = os.path.join(output_dir, "manifest.txt")
+    with open(manifest_path, 'w', newline='\n') as mfh:
+        for name, in_poly in vectors:
+            # Self-check: INTT(NTT(x)) must give x back exactly
+            out_poly = ntt_fips203(in_poly)
+            assert intt_fips203(out_poly) == in_poly, f"Round-trip failed for {name}"
+
+            in_file  = f"{name}_in.hex"
+            out_file = f"{name}_exp.hex"
+            write_vector(os.path.join(output_dir, in_file), in_poly)
+            write_vector(os.path.join(output_dir, out_file), out_poly)
+            mfh.write(f"{name},{rel(in_file)},{rel(out_file)}\n")
+            print(f"Generated {name}: input -> {rel(in_file)}, expected -> {rel(out_file)}")
+
+            # Inverse-NTT vector: the same polynomial is treated as an NTT-domain
+            # input, and the expected output is its INTT.
+            iname    = name.replace("vec_", "intt_", 1)
+            iout     = intt_fips203(in_poly)
+            iin_file  = f"{iname}_in.hex"
+            iout_file = f"{iname}_exp.hex"
+            write_vector(os.path.join(output_dir, iin_file), in_poly)
+            write_vector(os.path.join(output_dir, iout_file), iout)
+            mfh.write(f"{iname},{rel(iin_file)},{rel(iout_file)}\n")
+
+    print(f"\nSuccessfully generated {len(vectors)} NTT and {len(vectors)} INTT "
+          f"test vector pairs in '{output_dir}' (all round-trips verified).")
 
 if __name__ == "__main__":
+    # Always write vectors next to the repository root, wherever this is run from
+    repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+    os.chdir(repo_root)
     generate_all_vectors()

@@ -9,8 +9,14 @@
 //   Orchestrates memory reads, butterfly computation, memory writes,
 //   butterfly indexing, and stage transitions across 7 stages (896 operations).
 //
-// Address Generation Algorithm (Cooley-Tukey FIPS 203 Section 4.3):
-//   At stage s (s in 0..6):
+// Address Generation Algorithm (FIPS 203 Section 4.3):
+//   Forward NTT (inverse = 0, Algorithm 9) walks len = 128 -> 2.
+//   Inverse NTT (inverse = 1, Algorithm 10) walks len = 2 -> 128, so the
+//   address formulas below use s = 6 - stage. Twiddles are taken in
+//   descending order k = 127 -> 1:
+//     twiddle_addr = (2 << s) - 1 - block_idx
+//
+//   At effective stage s (s in 0..6):
 //     len          = 128 >> s
 //     block_idx    = bfly_cnt >> (7 - s)
 //     offset       = bfly_cnt & (len - 1)
@@ -38,6 +44,7 @@ module ntt_controller #(
 
     // Control Handshake
     input  logic                  start,
+    input  logic                  inverse,   // 0 = NTT, 1 = INTT (sampled with start)
     output logic                  busy,
     output logic                  done,
 
@@ -55,7 +62,8 @@ module ntt_controller #(
 
     // Status / Telemetry
     output logic [2:0]            stage_out,
-    output logic [6:0]            bfly_cnt_out
+    output logic [6:0]            bfly_cnt_out,
+    output logic                  inverse_out   // direction of the running transform
 );
 
     // ------------------------------------------------------------------------
@@ -75,8 +83,12 @@ module ntt_controller #(
     logic [2:0] stage_q, stage_d;
     logic [6:0] bfly_q,  bfly_d;
 
+    // Transform direction, captured when start is accepted in IDLE
+    logic inverse_q;
+
     assign stage_out    = stage_q;
     assign bfly_cnt_out = bfly_q;
+    assign inverse_out  = inverse_q;
 
     // ------------------------------------------------------------------------
     // Combinational Address Generation Logic
@@ -85,16 +97,21 @@ module ntt_controller #(
     logic [6:0] block_idx;
     logic [7:0] offset_val;
     logic [7:0] start_idx;
+    logic [2:0] eff_stage;
+    logic [7:0] inv_tw;
 
     always_comb begin
-        len_val      = 8'd128 >> stage_q;
-        block_idx    = bfly_q >> (7 - stage_q);
+        eff_stage    = inverse_q ? (3'(NUM_STAGES - 1) - stage_q) : stage_q;
+        len_val      = 8'd128 >> eff_stage;
+        block_idx    = bfly_q >> (3'd7 - eff_stage);
         offset_val   = {1'b0, bfly_q} & (len_val - 8'd1);
-        start_idx    = block_idx << (8 - stage_q);
+        start_idx    = {1'b0, block_idx} << (4'd8 - {1'b0, eff_stage});
 
         mem_addr_a   = start_idx | offset_val;
         mem_addr_b   = mem_addr_a + len_val;
-        twiddle_addr = (7'd1 << stage_q) | block_idx;
+        inv_tw       = (8'd2 << eff_stage) - 8'd1 - {1'b0, block_idx};
+        twiddle_addr = inverse_q ? inv_tw[6:0]
+                               : ((7'd1 << eff_stage) | block_idx);
     end
 
     // ------------------------------------------------------------------------
@@ -140,7 +157,7 @@ module ntt_controller #(
                 // Advance butterfly / stage counters
                 if (bfly_q == 7'd127) begin
                     bfly_d = 7'd0;
-                    if (stage_q == (NUM_STAGES - 1)) begin
+                    if (stage_q == 3'(NUM_STAGES - 1)) begin
                         state_d = STATE_DONE;
                     end else begin
                         stage_d = stage_q + 1'b1;
@@ -167,13 +184,17 @@ module ntt_controller #(
     // ------------------------------------------------------------------------
     always_ff @(posedge clk) begin
         if (rst) begin
-            state_q <= STATE_IDLE;
-            stage_q <= 3'd0;
-            bfly_q  <= 7'd0;
+            state_q   <= STATE_IDLE;
+            stage_q   <= 3'd0;
+            bfly_q    <= 7'd0;
+            inverse_q <= 1'b0;
         end else begin
             state_q <= state_d;
             stage_q <= stage_d;
             bfly_q  <= bfly_d;
+            if (state_q == STATE_IDLE && start) begin
+                inverse_q <= inverse;
+            end
         end
     end
 

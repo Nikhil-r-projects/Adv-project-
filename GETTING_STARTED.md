@@ -100,6 +100,14 @@ chmod +x scripts/run_all_tests.sh
 ./scripts/run_all_tests.sh
 ```
 
+If Vivado is not installed, `run_all_tests.sh` automatically runs the free
+open-source regression instead (all 11 testbenches on Icarus Verilog):
+```bash
+sudo apt install -y iverilog verilator
+make                          # same as ./scripts/run_regression.sh
+make test T=ntt_core_intt_tb  # one testbench
+```
+
 ### Expected Output
 ```text
 ============================================================================

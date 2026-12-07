@@ -98,11 +98,15 @@ module mod_sub #(
 
 ## 3. Architecture Modules (Person 1)
 
-### 3.1. Cooley-Tukey Butterfly (`butterfly.sv`)
-Performs the core FIPS 203 / ML-KEM butterfly operation:
+### 3.1. CT / GS Butterfly (`butterfly.sv`)
+With `mode = 0` it performs the Cooley-Tukey butterfly of the forward NTT (Algorithm 9):
 $$t = (b_{\text{in}} \times \zeta_{\text{in}}) \pmod Q$$
 $$a_{\text{out}} = (a_{\text{in}} + t) \pmod Q$$
 $$b_{\text{out}} = (a_{\text{in}} - t) \pmod Q$$
+
+With `mode = 1` it performs the Gentleman-Sande butterfly of the inverse NTT (Algorithm 10):
+$$a_{\text{out}} = (a_{\text{in}} + b_{\text{in}}) \cdot s \pmod Q, \quad s = 3303 \text{ if scale\_en else } 1$$
+$$b_{\text{out}} = (b_{\text{in}} - a_{\text{in}}) \cdot \zeta_{\text{in}} \pmod Q$$
 
 ```systemverilog
 module butterfly #(
@@ -115,13 +119,15 @@ module butterfly #(
     input  logic [WIDTH-1:0]     a_in,
     input  logic [WIDTH-1:0]     b_in,
     input  logic [WIDTH-1:0]     zeta_in,
+    input  logic                 mode,      // 0 = CT (NTT), 1 = GS (INTT)
+    input  logic                 scale_en,  // GS only: multiply a_out by 128^-1
     output logic                 valid_out,
     output logic [WIDTH-1:0]     a_out,
     output logic [WIDTH-1:0]     b_out
 );
 ```
-* **Internal Structure:** Instantiates `mod_mul`, `mod_add`, and `mod_sub`.
-* **Latency:** Matches the latency of `mod_mul` + add/sub pipeline. For 1-cycle registered multiplier and combinational adder/subtractor, total latency is 1 clock cycle.
+* **Internal Structure:** Instantiates two `mod_mul` (twiddle and 128^-1 scaling), and two each of `mod_add` / `mod_sub`.
+* **Latency:** Matches the latency of `mod_mul` + add/sub pipeline. For 1-cycle registered multiplier and combinational adder/subtractor, total latency is 1 clock cycle in both modes.
 
 ### 3.2. NTT Memory (`ntt_memory.sv`)
 True Dual-Port RAM storing 256 coefficients of 12 bits each.
@@ -174,6 +180,7 @@ module ntt_controller #(
     input  logic                  clk,
     input  logic                  rst,
     input  logic                  start,
+    input  logic                  inverse,   // sampled with start
     output logic                  busy,
     output logic                  done,
     // Memory Addressing
@@ -187,9 +194,11 @@ module ntt_controller #(
     input  logic                  bfly_valid_out,
     // Status
     output logic [2:0]            stage_out,
-    output logic [6:0]            bfly_cnt_out
+    output logic [6:0]            bfly_cnt_out,
+    output logic                  inverse_out  // direction of the running transform
 );
 ```
+* **Inverse schedule:** with `inverse = 1` the stages run len = 2 → 128 and the twiddle address counts down 127 → 1, per FIPS 203 Algorithm 10.
 
 ### 3.5. Top-Level NTT Core (`ntt_core.sv`)
 Integrates controller, memory, butterfly, and twiddle ROM with clean host loading and retrieval interfaces.
@@ -205,6 +214,7 @@ module ntt_core #(
     input  logic             rst,
     // Execution control
     input  logic             start,
+    input  logic             inverse,   // 0 = NTT, 1 = INTT (sampled with start)
     output logic             busy,
     output logic             done,
     // Host Coefficient Load Interface
@@ -220,7 +230,8 @@ module ntt_core #(
 * **Host Control Protocol:**
   1. Hold `rst = 1` for $\ge 1$ cycle.
   2. While `busy == 0` and `load_ready == 1`, assert `load_valid` to stream 256 coefficients into `load_addr` $[0..255]$.
-  3. Pulse `start = 1` for 1 cycle.
+  3. Pulse `start = 1` for 1 cycle, with `inverse` set to the wanted direction on that same cycle.
   4. Core asserts `busy = 1`. Host waits.
   5. Upon completion, core emits a 1-cycle pulse on `done = 1` and drops `busy = 0`.
   6. Host applies `read_addr` $[0..255]$ to inspect the transformed coefficients via `read_data`.
+  7. The result stays in memory: pulsing `start` again (e.g. with `inverse = 1`) transforms it in place, so NTT → INTT needs no reload.

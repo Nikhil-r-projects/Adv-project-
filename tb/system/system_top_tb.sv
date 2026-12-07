@@ -32,6 +32,7 @@ module system_top_tb;
     logic             rst;
 
     logic             start;
+    logic             inverse;
     logic             busy;
     logic             done;
 
@@ -65,6 +66,7 @@ module system_top_tb;
         .clk       (clk),
         .rst       (rst),
         .start     (start),
+        .inverse   (inverse),
         .busy      (busy),
         .done      (done),
         .load_valid(load_valid),
@@ -87,14 +89,15 @@ module system_top_tb;
         $dumpvars(0, system_top_tb);
     end
 
-    // Task: Stream 256 coefficients into core
-    task automatic load_polynomial(input logic [WIDTH-1:0] in_p [N-1:0]);
+    // Task: Stream the 256 coefficients in poly_in into the core
+    // (uses the module-level arrays so the TB runs on Icarus, Verilator and xsim)
+    task automatic load_polynomial();
         while (!load_ready) @(posedge clk);
         for (int i = 0; i < N; i++) begin
             @(posedge clk);
             load_valid <= 1'b1;
             load_addr  <= 8'(i);
-            load_data  <= in_p[i];
+            load_data  <= poly_in[i];
         end
         @(posedge clk);
         load_valid <= 1'b0;
@@ -133,8 +136,8 @@ module system_top_tb;
         end
     endtask
 
-    // Task: Read back 256 transformed coefficients and verify against expected
-    task automatic verify_results(input string test_name, input logic [WIDTH-1:0] exp_p [N-1:0]);
+    // Task: Read back 256 transformed coefficients and verify against poly_exp
+    task automatic verify_results(input string test_name);
         int mismatches = 0;
         for (int j = 0; j < N; j++) begin
             @(posedge clk);
@@ -151,9 +154,9 @@ module system_top_tb;
                 coeff_errors++;
             end
 
-            if (read_data !== exp_p[j]) begin
+            if (read_data !== poly_exp[j]) begin
                 if (mismatches < 5) begin
-                    $display("  Mismatch at [%0d]: Got %0d, Expected %0d", j, read_data, exp_p[j]);
+                    $display("  Mismatch at [%0d]: Got %0d, Expected %0d", j, read_data, poly_exp[j]);
                 end
                 mismatches++;
                 coeff_errors++;
@@ -181,6 +184,7 @@ module system_top_tb;
         // Reset
         rst        = 1'b1;
         start      = 1'b0;
+        inverse    = 1'b0;
         load_valid = 1'b0;
         load_addr  = '0;
         load_data  = '0;
@@ -194,36 +198,36 @@ module system_top_tb;
         // --------------------------------------------------------------------
         $readmemh("vectors/vec_000_all_zeros_in.hex", poly_in);
         $readmemh("vectors/vec_000_all_zeros_exp.hex", poly_exp);
-        load_polynomial(poly_in);
+        load_polynomial();
         execute_ntt(lat);
-        verify_results("Test 1: Zero Polynomial", poly_exp);
+        verify_results("Test 1: Zero Polynomial");
 
         // --------------------------------------------------------------------
         // Test 2: Single Impulse Vector
         // --------------------------------------------------------------------
         $readmemh("vectors/vec_001_impulse_0_in.hex", poly_in);
         $readmemh("vectors/vec_001_impulse_0_exp.hex", poly_exp);
-        load_polynomial(poly_in);
+        load_polynomial();
         execute_ntt(lat);
-        verify_results("Test 2: Impulse at X^0", poly_exp);
+        verify_results("Test 2: Impulse at X^0");
 
         // --------------------------------------------------------------------
         // Test 3: Linear Ramp Vector
         // --------------------------------------------------------------------
         $readmemh("vectors/vec_003_linear_ramp_in.hex", poly_in);
         $readmemh("vectors/vec_003_linear_ramp_exp.hex", poly_exp);
-        load_polynomial(poly_in);
+        load_polynomial();
         execute_ntt(lat);
-        verify_results("Test 3: Linear Ramp Polynomial", poly_exp);
+        verify_results("Test 3: Linear Ramp Polynomial");
 
         // --------------------------------------------------------------------
         // Test 4: Alternating Maximum Boundary (Nyquist Pattern)
         // --------------------------------------------------------------------
         $readmemh("vectors/vec_004_alternating_max_in.hex", poly_in);
         $readmemh("vectors/vec_004_alternating_max_exp.hex", poly_exp);
-        load_polynomial(poly_in);
+        load_polynomial();
         execute_ntt(lat);
-        verify_results("Test 4: Alternating Maximum Boundary", poly_exp);
+        verify_results("Test 4: Alternating Maximum Boundary");
 
         // --------------------------------------------------------------------
         // Tests 5..9: Back-to-Back Continuous Pseudorandom Transforms
@@ -234,9 +238,9 @@ module system_top_tb;
             exp_f = $sformatf("vectors/vec_%03d_random_exp.hex", v);
             $readmemh(in_f, poly_in);
             $readmemh(exp_f, poly_exp);
-            load_polynomial(poly_in);
+            load_polynomial();
             execute_ntt(lat);
-            verify_results($sformatf("Test %0d: Back-to-Back Random Stream #%0d", v, v-4), poly_exp);
+            verify_results($sformatf("Test %0d: Back-to-Back Random Stream #%0d", v, v-4));
         end
 
         // --------------------------------------------------------------------
@@ -244,7 +248,7 @@ module system_top_tb;
         // --------------------------------------------------------------------
         $display("[INFO] Running Test 10: Dynamic Reset Recovery during computation...");
         $readmemh("vectors/vec_001_impulse_0_in.hex", poly_in);
-        load_polynomial(poly_in);
+        load_polynomial();
         @(posedge clk);
         start <= 1'b1;
         @(posedge clk);
@@ -265,9 +269,9 @@ module system_top_tb;
         // Re-execute fresh transform after reset
         $readmemh("vectors/vec_002_impulse_128_in.hex", poly_in);
         $readmemh("vectors/vec_002_impulse_128_exp.hex", poly_exp);
-        load_polynomial(poly_in);
+        load_polynomial();
         execute_ntt(lat);
-        verify_results("Test 10 (Post-Reset Recovery): Impulse at X^128", poly_exp);
+        verify_results("Test 10 (Post-Reset Recovery): Impulse at X^128");
 
         // Final System Verification Summary
         $display("============================================================================");
@@ -282,7 +286,7 @@ module system_top_tb;
         $display("============================================================================");
 
         if (failed_transforms == 0 && coeff_errors == 0) begin
-            $display(">> SYSTEM VERIFICATION 100%%%% PASSED -- READY FOR HARDWARE DEPLOYMENT <<");
+            $display(">> SYSTEM VERIFICATION 100%% PASSED -- READY FOR HARDWARE DEPLOYMENT <<");
         end else begin
             $display(">> SYSTEM VERIFICATION FAILED <<");
             $fatal(1, "System level verification failed!");

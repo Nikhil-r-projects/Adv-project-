@@ -37,6 +37,7 @@ module ntt_core_tb;
     logic             rst;
 
     logic             start;
+    logic             inverse;
     logic             busy;
     logic             done;
 
@@ -52,6 +53,7 @@ module ntt_core_tb;
     int vector_pass_count  = 0;
     int vector_fail_count  = 0;
     int total_latency_measured = 0;
+    int protocol_errors        = 0;
 
     // Storage for vector files
     logic [WIDTH-1:0] input_vec    [N-1:0];
@@ -68,6 +70,7 @@ module ntt_core_tb;
         .clk       (clk),
         .rst       (rst),
         .start     (start),
+        .inverse   (inverse),
         .busy      (busy),
         .done      (done),
         .load_valid(load_valid),
@@ -136,6 +139,7 @@ module ntt_core_tb;
         #1;
         if (!busy) begin
             $display("[ERROR] Core did not assert 'busy' upon start!");
+            protocol_errors++;
         end
 
         // 3. Measure latency until done
@@ -158,9 +162,11 @@ module ntt_core_tb;
         #1;
         if (done !== 1'b0) begin
             $display("[ERROR] 'done' signal was not a 1-cycle pulse!");
+            protocol_errors++;
         end
         if (busy !== 1'b0) begin
             $display("[ERROR] 'busy' signal did not deassert after done!");
+            protocol_errors++;
         end
 
         // 4. Read out all 256 coefficients and compare against expected
@@ -210,6 +216,7 @@ module ntt_core_tb;
         // Reset Sequence
         rst        = 1'b1;
         start      = 1'b0;
+        inverse    = 1'b0;
         load_valid = 1'b0;
         load_addr  = '0;
         load_data  = '0;
@@ -290,7 +297,8 @@ module ntt_core_tb;
         $display("  Measured NTT Latency: %0d clock cycles", total_latency_measured);
         $display("==================================================");
 
-        if (vector_fail_count == 0) begin
+        $display("  Protocol Errors:      %0d", protocol_errors);
+        if (vector_fail_count == 0 && protocol_errors == 0) begin
             $display(">> FULL 256-POINT ML-KEM NTT TEST PASSED <<");
         end else begin
             $display(">> FULL 256-POINT ML-KEM NTT TEST FAILED <<");

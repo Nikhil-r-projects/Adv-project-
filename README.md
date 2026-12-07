@@ -18,7 +18,8 @@ This repository contains the **complete hardware implementation, modular arithme
 * **Butterflies per Stage:** 128 radix-2 Cooley-Tukey butterflies
 * **Total Operations:** 896 butterfly computations
 * **Arithmetic Method:** Division-Free Barrett Reduction ($K = 24, M = 5039$)
-* **Total Execution Latency:** Exactly 3,585 clock cycles (35.85 $\mu$s @ 100 MHz)
+* **Transforms:** Forward NTT (Algorithm 9) **and** inverse NTT (Algorithm 10, with the $128^{-1}$ scaling), selected by the `inverse` input
+* **Total Execution Latency:** Exactly 3,585 clock cycles (35.85 $\mu$s @ 100 MHz), same for NTT and INTT
 * **FPGA Resource Footprint:** **189 LUTs**, **40 FFs**, **1 BRAM**, **4 DSPs** (Artix-7)
 
 ---
@@ -61,7 +62,8 @@ mlkem-ntt-fpga/
 │   │   ├── memory_tb.sv         # 458 dual-port RAM checks
 │   │   ├── twiddle_rom_tb.sv    # 231 independent twiddle checks
 │   │   ├── ntt_controller_tb.sv # 896 butterfly address checks
-│   │   └── ntt_core_tb.sv       # 15 golden vector tests (3,840 coefficients)
+│   │   ├── ntt_core_tb.sv       # 15 golden vector tests (3,840 coefficients)
+│   │   └── ntt_core_intt_tb.sv  # 15 inverse-NTT vectors + NTT->INTT round trips
 │   └── system/                # Person 3: System-Level Testbenches
 │       └── system_top_tb.sv     # Multi-packet streaming & dynamic reset recovery
 │
@@ -79,9 +81,10 @@ mlkem-ntt-fpga/
 │   └── reference/
 │       └── mlkem_ntt_ref.py   # Golden Python reference & vector generator
 │
-├── vectors/                   # 15 pre-generated golden hex test vectors
+├── vectors/                   # 15 golden NTT (vec_*) + 15 golden INTT (intt_*) hex vectors
 │
 ├── scripts/
+│   ├── run_regression.sh      # Full open-source regression (Icarus / Verilator), used by CI
 │   ├── run_person2_person3_regression.bat # 1-click full project regression (Win)
 │   ├── run_all_tests.bat      # 1-click architecture test suite (Win)
 │   ├── run_all_tests.sh       # 1-click architecture test suite (Linux)
@@ -138,12 +141,43 @@ Synthesized with **Vivado 2018.3** in Out-Of-Context mode with production Barret
 
 ---
 
+| **Inverse NTT + Round Trip** | `tb/ntt/ntt_core_intt_tb.sv` | 15 INTT vectors + 5 NTT→INTT round trips | **PASS (100%)** |
+
+The controller testbench now checks the forward **and** inverse schedules (3 × 896 butterflies), and the butterfly testbench adds 107 Gentleman-Sande checks (217 total).
+
+---
+
 ## 6. How to Run
+
+### Open-Source Regression (Linux / macOS / WSL, no Vivado needed)
+```bash
+sudo apt install -y iverilog verilator   # once
+make                                     # all 11 testbenches on Icarus Verilog
+make test T=ntt_core_intt_tb             # a single testbench
+make lint                                # Verilator lint of the RTL
+make vectors                             # regenerate golden NTT/INTT vectors
+```
+Every push and pull request runs the same regression on GitHub Actions (`.github/workflows/regression.yml`).
 
 ### 1-Click Complete Project Regression (Windows)
 ```cmd
 scripts\run_person2_person3_regression.bat
 ```
+
+---
+
+## 7. Inverse NTT Mode (FIPS 203 Algorithm 10)
+
+`ntt_core` has an `inverse` input that is sampled together with `start`:
+
+| `inverse` | Transform | Butterfly | Twiddle order |
+| :---: | :--- | :--- | :--- |
+| 0 | Forward NTT (Algorithm 9) | Cooley-Tukey: `a+ζb`, `a−ζb` | `zetas[1] → zetas[127]`, len 128 → 2 |
+| 1 | Inverse NTT (Algorithm 10) | Gentleman-Sande: `a+b`, `ζ(b−a)` | `zetas[127] → zetas[1]`, len 2 → 128 |
+
+The final multiplication by $128^{-1} = 3303 \pmod{3329}$ is folded into the last inverse stage (the butterfly scales `a+b` by 3303 and uses $\zeta_1 \cdot 3303 = 1652$ as the twiddle), so the inverse transform takes the same **3,585 cycles** as the forward one with no extra pass over memory. The result stays in coefficient memory, so `NTT → (pointwise multiply) → INTT` can run back to back without reloading, which is the polynomial multiplication used by ML-KEM.
+
+> **Note on synthesis numbers:** the utilization table in Section 4 was produced by Vivado for the forward-only design. The inverse mode adds one more 12×12 modular multiplier (≈1 DSP48E1) plus a few muxes. Re-run `make synth` (or `scripts/synth.tcl`) in Vivado to refresh `docs/*_synth.rpt`.
 
 ### Viewing the Presentation Slide Deck
 Open `report/presentation_slides.html` in any web browser (Chrome, Edge, Firefox).

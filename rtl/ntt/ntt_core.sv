@@ -9,18 +9,21 @@
 //   Integrates:
 //     - ntt_controller: FSM sequencer and address generator
 //     - ntt_memory: True Dual-Port 256 x 12-bit coefficient memory
-//     - butterfly: Cooley-Tukey radix-2 arithmetic datapath
+//     - butterfly: CT (forward) / GS (inverse) radix-2 arithmetic datapath
 //     - twiddle_rom: NIST FIPS 203 verified twiddle factor ROM
 //
 // Host Interface:
 //   - Load Port: load_valid, load_addr, load_data, load_ready
-//   - Control:   start, busy, done (1-cycle pulse)
+//   - Control:   start, inverse, busy, done (1-cycle pulse)
+//                inverse = 0 -> forward NTT  (FIPS 203 Algorithm 9)
+//                inverse = 1 -> inverse NTT  (FIPS 203 Algorithm 10, incl. 128^-1)
 //   - Read Port: read_addr, read_data
 //
 // Operation Protocol:
 //   1. Assert rst for >= 1 cycle.
 //   2. While load_ready == 1, assert load_valid to write 256 coefficients.
-//   3. Pulse start = 1 for 1 cycle.
+//   3. Pulse start = 1 for 1 cycle (inverse is sampled on that cycle).
+//      The result stays in memory, so NTT -> INTT can run back to back.
 //   4. busy stays 1 while core processes the 7 stages (896 butterflies).
 //   5. done pulses 1 for 1 cycle, busy drops to 0.
 //   6. Assert read_addr [0..255] to read out NTT-transformed coefficients.
@@ -40,6 +43,7 @@ module ntt_core #(
 
     // Execution Control
     input  logic                  start,
+    input  logic                  inverse,
     output logic                  busy,
     output logic                  done,
 
@@ -86,6 +90,18 @@ module ntt_core #(
 
     // Twiddle ROM output
     logic [WIDTH-1:0]      rom_zeta;
+    logic [WIDTH-1:0]      bfly_zeta;
+
+    // Transform direction (latched inside the controller when start is accepted)
+    logic                  inverse_q;
+    logic                  scale_stage;
+
+    // zetas[1] * 128^-1 mod Q = 1729 * 3303 mod 3329, used on the last INTT stage
+    localparam logic [WIDTH-1:0] ZETA1_NINV = WIDTH'(1652);
+
+    // Last INTT stage (len = 128): fold the final 128^-1 scaling into the butterfly
+    assign scale_stage = inverse_q && (ctrl_stage == 3'(NUM_STAGES - 1));
+    assign bfly_zeta   = scale_stage ? ZETA1_NINV : rom_zeta;
 
     // ------------------------------------------------------------------------
     // Top-Level Control & Status Routing
@@ -134,6 +150,7 @@ module ntt_core #(
         .clk           (clk),
         .rst           (rst),
         .start         (start),
+        .inverse       (inverse),
         .busy          (ctrl_busy),
         .done          (ctrl_done),
         .mem_addr_a    (ctrl_mem_addr_a),
@@ -143,7 +160,8 @@ module ntt_core #(
         .bfly_valid_in (ctrl_bfly_valid_in),
         .bfly_valid_out(bfly_valid_out),
         .stage_out     (ctrl_stage),
-        .bfly_cnt_out  (ctrl_bfly_cnt)
+        .bfly_cnt_out  (ctrl_bfly_cnt),
+        .inverse_out   (inverse_q)
     );
 
     // 2. Memory Instance (True Dual-Port RAM)
@@ -184,7 +202,9 @@ module ntt_core #(
         .valid_in (ctrl_bfly_valid_in),
         .a_in     (mem_rdata_a),
         .b_in     (mem_rdata_b),
-        .zeta_in  (rom_zeta),
+        .zeta_in  (bfly_zeta),
+        .mode     (inverse_q),
+        .scale_en (scale_stage),
         .valid_out(bfly_valid_out),
         .a_out    (bfly_a_out),
         .b_out    (bfly_b_out)

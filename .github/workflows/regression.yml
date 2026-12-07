@@ -1,0 +1,33 @@
+name: RTL regression
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  simulate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Icarus Verilog and Verilator
+        run: sudo apt-get update && sudo apt-get install -y iverilog verilator
+
+      - name: Golden vectors are up to date
+        run: |
+          python3 python/reference/mlkem_ntt_ref.py
+          # Vectors are compared ignoring CR/LF differences
+          git diff --ignore-cr-at-eol --exit-code -- vectors/
+
+      - name: Verilator lint (synthesizable RTL)
+        run: make lint
+
+      - name: Full regression (11 testbenches, Icarus Verilog)
+        run: ./scripts/run_regression.sh
+
+      - name: Upload simulation logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim-logs
+          path: build/sim/*.log

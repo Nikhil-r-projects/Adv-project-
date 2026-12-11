@@ -179,6 +179,11 @@ The final multiplication by $128^{-1} = 3303 \pmod{3329}$ is folded into the las
 
 > **Note on synthesis numbers:** the utilization table in Section 4 was produced by Vivado for the forward-only design. The inverse mode adds one more 12×12 modular multiplier (≈1 DSP48E1) plus a few muxes. Re-run `make synth` (or `scripts/synth.tcl`) in Vivado to refresh `docs/*_synth.rpt`.
 
+### Technical Design Report
+The full engineering write-up (architecture, verification results, synthesis and timing analysis, open issues and roadmap) is in
+[`report/NTT_Accelerator_Technical_Design_Report.pdf`](report/NTT_Accelerator_Technical_Design_Report.pdf).
+Its source and figure scripts are in `report/technical/`; rebuild it with `make report`.
+
 ### Viewing the Presentation Slide Deck
 Open `report/presentation_slides.html` in any web browser (Chrome, Edge, Firefox).
 To print or export to PDF, press **Ctrl+P** $\to$ **Save as PDF** (16:9 widescreen slides).

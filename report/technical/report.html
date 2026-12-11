@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NTT Accelerator for ML-KEM — Technical Design Report</title>
+<style>
+  :root {
+    --ink: #1f2933; --muted: #52606d; --faint: #9aa5b1; --rule: #e4e7eb;
+    --acc: #0f766e; --acc-dark: #115e59; --acc-tint: #f0fdfa; --warn: #b45309; --warn-tint: #fffbeb;
+    --bad: #b91c1c; --bad-tint: #fef2f2; --ok: #047857; --ok-tint: #ecfdf5;
+  }
+  @page {
+    size: A4; margin: 22mm 18mm 20mm 18mm;
+    @top-left { content: "NTT Accelerator for ML-KEM"; font: 500 7.5pt Inter, sans-serif; color: #9aa5b1; vertical-align: bottom; padding-bottom: 4mm; }
+    @top-right { content: "NTT-TDR-001 · Rev 1.0"; font: 500 7.5pt Inter, sans-serif; color: #9aa5b1; vertical-align: bottom; padding-bottom: 4mm; }
+    @bottom-left { content: "Technical Design Report"; font: 400 7.5pt Inter, sans-serif; color: #9aa5b1; vertical-align: top; padding-top: 4mm; }
+    @bottom-right { content: counter(page) " / " counter(pages); font: 500 7.5pt Inter, sans-serif; color: #52606d; vertical-align: top; padding-top: 4mm; }
+  }
+  @page :first {
+    margin: 0;
+    @top-left { content: none; } @top-right { content: none; } @bottom-left { content: none; } @bottom-right { content: none; }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-family: Inter, sans-serif; font-size: 9.6pt; line-height: 1.55; color: var(--ink); margin: 0;
+         font-feature-settings: "tnum" 1, "cv11" 1; }
+  p { margin: 0 0 2.6mm; }
+  code, .mono { font-family: "DejaVu Sans Mono", monospace; font-size: 8.2pt; background: #f5f7fa; padding: 0 3px; border-radius: 2px; }
+  pre { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; line-height: 1.5; background: #f5f7fa; border-left: 3px solid var(--acc);
+        padding: 3mm 4mm; margin: 2mm 0 4mm; white-space: pre-wrap; break-inside: avoid; }
+  em { font-style: italic; }
+  strong { font-weight: 600; }
+  sub, sup { font-size: 70%; line-height: 0; }
+
+  /* ---------- cover ---------- */
+  .cover { height: 297mm; width: 210mm; position: relative; page-break-after: always; overflow: hidden; }
+  .cover .band { position: absolute; inset: 0 0 auto 0; height: 128mm; background: #0b3d3a; color: #fff; padding: 26mm 20mm 0 20mm; }
+  .cover .band::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2.2mm; background: #14b8a6; }
+  .cover .kicker { font-size: 8.5pt; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: #5eead4; margin-bottom: 9mm; }
+  .cover h1 { font-family: "Inter Display", Inter, sans-serif; font-weight: 700; font-size: 30pt; line-height: 1.12; margin: 0 0 6mm; letter-spacing: -.01em; max-width: 160mm; }
+  .cover .sub { font-size: 12pt; font-weight: 400; color: #ccfbf1; max-width: 150mm; line-height: 1.45; }
+  .cover .stats { position: absolute; top: 140mm; left: 20mm; right: 20mm; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+  .cover .stat { padding: 6mm 4mm 6mm 0; }
+  .cover .stat + .stat { padding-left: 5mm; border-left: 1px solid var(--rule); }
+  .cover .stat .v { font-family: "Inter Display", Inter, sans-serif; font-size: 20pt; font-weight: 600; color: var(--acc-dark); line-height: 1.1; }
+  .cover .stat .l { font-size: 7.8pt; color: var(--muted); margin-top: 1.5mm; line-height: 1.35; }
+  .cover .meta { position: absolute; top: 182mm; left: 20mm; right: 20mm; }
+  .cover .meta table { width: 100%; border-collapse: collapse; font-size: 8.6pt; }
+  .cover .meta td { padding: 2.2mm 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  .cover .meta td:first-child { width: 38mm; color: var(--muted); font-weight: 500; }
+  .cover .foot { position: absolute; bottom: 14mm; left: 20mm; right: 20mm; font-size: 7.6pt; color: var(--faint); display: flex; justify-content: space-between; }
+
+  /* ---------- body ---------- */
+  h2 { font-family: "Inter Display", Inter, sans-serif; font-size: 15pt; font-weight: 700; color: var(--ink); margin: 0 0 4mm; padding-top: 1mm; letter-spacing: -.005em; break-after: avoid; }
+  h2 .n { color: var(--acc); margin-right: 3mm; font-weight: 600; }
+  h3 { font-size: 10.6pt; font-weight: 600; margin: 5.5mm 0 2mm; color: var(--ink); break-after: avoid; }
+  h3 .n { color: var(--acc); margin-right: 2mm; font-weight: 600; }
+  section.chapter { break-before: page; }
+  section.chapter.cont { break-before: auto; margin-top: 9mm; }
+  .lede { font-size: 10.6pt; line-height: 1.55; color: var(--ink); margin-bottom: 4mm; }
+
+  table.t { width: 100%; border-collapse: collapse; font-size: 8.4pt; margin: 2mm 0 1.5mm; break-inside: avoid; }
+  table.t th { text-align: left; font-weight: 600; color: var(--muted); font-size: 7.4pt; text-transform: uppercase; letter-spacing: .05em;
+               border-bottom: 1.5px solid var(--ink); padding: 1.6mm 2mm 1.6mm 0; }
+  table.t td { border-bottom: 1px solid var(--rule); padding: 1.7mm 2mm 1.7mm 0; vertical-align: top; }
+  table.t td.r, table.t th.r { text-align: right; }
+  table.t td.c, table.t th.c { text-align: center; }
+  table.t tr:last-child td { border-bottom: 1px solid var(--faint); }
+  .cap { font-size: 7.8pt; color: var(--muted); margin: 0 0 5mm; }
+  .cap b { color: var(--ink); font-weight: 600; }
+  figure { margin: 3mm 0 5mm; break-inside: avoid; }
+  figure img { width: 100%; display: block; }
+  figure.narrow img { width: 82%; margin: 0 auto; }
+  figcaption { font-size: 7.8pt; color: var(--muted); margin-top: 2mm; }
+  figcaption b { color: var(--ink); font-weight: 600; }
+
+  .pill { display: inline-block; font-size: 7pt; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; padding: .4mm 2mm; border-radius: 10px; white-space: nowrap; }
+  .pill.ok { background: var(--ok-tint); color: var(--ok); }
+  .pill.bad { background: var(--bad-tint); color: var(--bad); }
+  .pill.warn { background: var(--warn-tint); color: var(--warn); }
+  .pill.info { background: #eff6ff; color: #1d4ed8; }
+
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3mm; margin: 4mm 0 5mm; break-inside: avoid; }
+  .kpi { border: 1px solid var(--rule); border-top: 3px solid var(--acc); padding: 3mm 3.5mm; border-radius: 0 0 3px 3px; }
+  .kpi.alert { border-top-color: var(--bad); }
+  .kpi .v { font-family: "Inter Display", Inter, sans-serif; font-size: 16pt; font-weight: 600; line-height: 1.1; }
+  .kpi .l { font-size: 7.6pt; color: var(--muted); margin-top: 1mm; line-height: 1.35; }
+
+  .callout { border-left: 3px solid var(--acc); background: var(--acc-tint); padding: 3mm 4mm; margin: 3mm 0 4mm; font-size: 9pt; break-inside: avoid; }
+  .callout.warn { border-left-color: var(--warn); background: var(--warn-tint); }
+  .callout.bad { border-left-color: var(--bad); background: var(--bad-tint); }
+  .callout .h { font-weight: 600; margin-bottom: 1mm; }
+
+  .eq { font-family: "DejaVu Serif", serif; font-style: italic; font-size: 9.8pt; text-align: center; margin: 2.5mm 0 3.5mm; position: relative; }
+  .eq .no { position: absolute; right: 0; font-style: normal; font-family: Inter, sans-serif; font-size: 8.4pt; color: var(--muted); }
+
+  ul.tight { margin: 0 0 3mm; padding-left: 5mm; }
+  ul.tight li { margin-bottom: 1.2mm; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; }
+
+  /* contents */
+  .toc { margin-top: 2mm; }
+  .toc a { display: flex; align-items: baseline; color: var(--ink); text-decoration: none; padding: 2.1mm 0; border-bottom: 1px solid var(--rule); font-size: 9.6pt; }
+  .toc a .n { width: 9mm; color: var(--acc); font-weight: 600; }
+  .toc a .t { flex: 1; }
+  .toc a .p { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .toc a.sub { padding-left: 9mm; font-size: 8.6pt; color: var(--muted); padding: 1.3mm 0 1.3mm 9mm; }
+
+  table.z { width: 100%; border-collapse: collapse; font-family: "DejaVu Sans Mono", monospace; font-size: 7.6pt; }
+  table.z th, table.z td { text-align: right; padding: 1mm 2mm; border-bottom: 1px solid var(--rule); }
+  table.z th { color: var(--muted); font-family: Inter, sans-serif; font-weight: 600; border-bottom: 1.5px solid var(--ink); }
+  table.z td:first-child { color: var(--muted); }
+  a { color: var(--acc-dark); }
+</style>
+</head>
+<body>
+
+<!-- ======================= COVER ======================= -->
+<div class="cover">
+  <div class="band">
+    <div class="kicker">Technical Design Report · Hardware IP</div>
+    <h1>NTT Accelerator for Post-Quantum ML-KEM</h1>
+    <div class="sub">A 256-point forward and inverse Number Theoretic Transform core for NIST FIPS 203, implemented in SystemVerilog and targeted at Xilinx Artix-7 FPGAs.</div>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="v">3,585</div><div class="l">clock cycles per transform<br>(NTT and INTT)</div></div>
+    <div class="stat"><div class="v">11 / 11</div><div class="l">self-checking testbenches<br>passing</div></div>
+    <div class="stat"><div class="v">189 · 4</div><div class="l">LUTs · DSP48E1 slices<br>(Artix-7, post-synthesis)</div></div>
+    <div class="stat"><div class="v">≈ 44 MHz</div><div class="l">max. clock from synthesis<br>(100 MHz target not met)</div></div>
+  </div>
+  <div class="meta">
+    <table>
+      <tr><td>Document</td><td>NTT-TDR-001, Revision 1.0</td></tr>
+      <tr><td>Date</td><td>11 December 2026</td></tr>
+      <tr><td>Status</td><td>Released for design review</td></tr>
+      <tr><td>Authors</td><td>Nikhil R, Malay Sameer, Meer Muhammed Madni, Mohammed Ifham Askeri</td></tr>
+      <tr><td>Design baseline</td><td>Commit <span class="mono">8d12b44</span> (main), repository <span class="mono">Nikhil-r-projects/Adv-project-</span></td></tr>
+      <tr><td>Target device</td><td>Xilinx Artix-7 <span class="mono">xc7a100tcsg324-1</span></td></tr>
+      <tr><td>Standard</td><td>NIST FIPS 203, Module-Lattice-Based Key-Encapsulation Mechanism (Aug. 2024)</td></tr>
+    </table>
+  </div>
+  <div class="foot"><span>github.com/Nikhil-r-projects/Adv-project-</span><span>NTT-TDR-001 · Rev 1.0</span></div>
+</div>
+
+<!-- ======================= CONTENTS + SUMMARY ======================= -->
+<section>
+  <h2>Contents</h2>
+  <div class="toc">
+    <a href="#s1"><span class="n">1</span><span class="t">Executive summary</span><span class="p">{{P_s1}}</span></a>
+    <a href="#s2"><span class="n">2</span><span class="t">Scope and requirements</span><span class="p">{{P_s2}}</span></a>
+    <a href="#s3"><span class="n">3</span><span class="t">Background: the NTT in ML-KEM</span><span class="p">{{P_s3}}</span></a>
+    <a href="#s4"><span class="n">4</span><span class="t">Architecture</span><span class="p">{{P_s4}}</span></a>
+    <a href="#s5"><span class="n">5</span><span class="t">Datapath and modular arithmetic</span><span class="p">{{P_s5}}</span></a>
+    <a href="#s6"><span class="n">6</span><span class="t">Verification</span><span class="p">{{P_s6}}</span></a>
+    <a href="#s7"><span class="n">7</span><span class="t">Implementation results</span><span class="p">{{P_s7}}</span></a>
+    <a href="#s8"><span class="n">8</span><span class="t">Known issues and roadmap</span><span class="p">{{P_s8}}</span></a>
+    <a href="#s9"><span class="n">9</span><span class="t">Reproducing the results</span><span class="p">{{P_s9}}</span></a>
+    <a href="#sA"><span class="n">A</span><span class="t">Twiddle factor table</span><span class="p">{{P_sA}}</span></a>
+    <a href="#sB"><span class="n">B</span><span class="t">Repository map, glossary and references</span><span class="p">{{P_sB}}</span></a>
+  </div>
+
+  <h3 style="margin-top:12mm">Revision history</h3>
+  <table class="t">
+    <tr><th style="width:18mm">Rev.</th><th style="width:30mm">Date</th><th>Description</th></tr>
+    <tr><td>1.0</td><td>11 Dec 2026</td><td>First release. Covers forward and inverse NTT at design baseline <span class="mono">8d12b44</span>; regression re-run on Icarus Verilog 12.0; synthesis figures from the forward-only Vivado 2018.3 run.</td></tr>
+  </table>
+
+  <h3 style="margin-top:8mm">Conventions</h3>
+  <p>Signal and module names are set in <span class="mono">monospace</span>. All arithmetic on coefficients is modulo <em>q</em> = 3329 unless stated otherwise. Cycle counts assume one transform starting from IDLE with coefficients already loaded. “Met” in Table 1 means demonstrated by the evidence listed at this revision.</p>
+
+  <section class="chapter" id="s1">
+    <h2><span class="n">1</span>Executive summary</h2>
+    <p class="lede">This report documents a hardware accelerator for the Number Theoretic Transform (NTT), the operation that dominates the cost of ML-KEM, NIST's standardised post-quantum key-encapsulation mechanism. The core computes both the forward NTT (FIPS 203 Algorithm 9) and the inverse NTT (Algorithm 10) on 256 coefficients modulo 3329, in place, using one configurable butterfly.</p>
+    <div class="kpis">
+      <div class="kpi"><div class="v">35.85 µs</div><div class="l">per transform at 100 MHz<br>(≈ 81 µs at the 44 MHz synthesised limit)</div></div>
+      <div class="kpi"><div class="v">30 / 30</div><div class="l">golden vectors bit-exact<br>(15 NTT + 15 INTT)</div></div>
+      <div class="kpi"><div class="v">&lt; 2 %</div><div class="l">of every Artix-7 resource class<br>(1 BRAM18, 4 DSP)</div></div>
+      <div class="kpi alert"><div class="v">−12.6 ns</div><div class="l">worst setup slack at the<br>10 ns clock constraint</div></div>
+    </div>
+    <h3>Key findings</h3>
+    <ul class="tight">
+      <li><strong>Functionally complete and verified.</strong> All eleven testbenches pass on Icarus Verilog 12.0, covering every arithmetic unit, the memory, the twiddle table, both controller schedules (2,688 address triplets), 30 full-transform golden vectors, five NTT→INTT round trips and reset recovery mid-transform.</li>
+      <li><strong>Division-free arithmetic proven exhaustively.</strong> The Barrett reducer (<em>k</em> = 24, <em>m</em> = 5039) was checked against all 11,075,585 possible 24-bit products with zero errors and never needs more than one correction.</li>
+      <li><strong>Inverse transform at no extra latency.</strong> The 128<sup>−1</sup> scaling required by Algorithm 10 is folded into the last inverse stage, so NTT and INTT both take exactly 3,585 cycles and can run back to back on the same memory.</li>
+      <li><strong>Timing closure is the open risk.</strong> The single-cycle multiply-and-reduce path is 22.6 ns long, so the synthesised design closes at about 44 MHz, not the 100 MHz target. Pipelining this path is the top recommendation (Section 8).</li>
+    </ul>
+    <h3>Recommendations</h3>
+    <ul class="tight">
+      <li>Register the twiddle lookup and split the Barrett reducer over two stages to reach 100 MHz (issue <span class="mono">NTT-01</span>).</li>
+      <li>Re-run synthesis on the current RTL; the published reports predate the inverse mode (<span class="mono">NTT-03</span>).</li>
+      <li>Correct the project README, which states 100 MHz and 3 cycles per butterfly; the measured figures are about 44 MHz and 4 cycles (<span class="mono">NTT-04</span>).</li>
+    </ul>
+  </section>
+</section>
+
+<!-- ======================= 2 SCOPE ======================= -->
+<section class="chapter" id="s2">
+  <h2><span class="n">2</span>Scope and requirements</h2>
+  <p>The deliverable is a self-contained transform core that a host (a processor, DMA engine or another accelerator) loads with a polynomial, starts, and reads back. Key generation, sampling, compression and the point-wise multiplication of NTT-domain polynomials are outside its scope. Table 1 lists the requirements the design was built against and their status at this revision.</p>
+  <table class="t">
+    <tr><th style="width:15mm">ID</th><th>Requirement</th><th style="width:52mm">Evidence</th><th class="c" style="width:20mm">Status</th></tr>
+    <tr><td class="mono">R-01</td><td>Compute the 256-point forward NTT of FIPS 203 Algorithm 9 over ℤ<sub>3329</sub></td><td><span class="mono">ntt_core_tb</span>: 15 vectors, 3,840 coefficients</td><td class="c"><span class="pill ok">Met</span></td></tr>
+    <tr><td class="mono">R-02</td><td>Compute the inverse NTT of Algorithm 10, including the 128<sup>−1</sup> scaling</td><td><span class="mono">ntt_core_intt_tb</span>: 15 vectors + 5 round trips</td><td class="c"><span class="pill ok">Met</span></td></tr>
+    <tr><td class="mono">R-03</td><td>Results bit-exact against an independent reference model</td><td>Python model of Alg. 9 and 10; 0 mismatches</td><td class="c"><span class="pill ok">Met</span></td></tr>
+    <tr><td class="mono">R-04</td><td>No division or modulo operators in synthesizable RTL</td><td>Barrett reduction; exhaustive proof (§5.1)</td><td class="c"><span class="pill ok">Met</span></td></tr>
+    <tr><td class="mono">R-05</td><td>Operate at 100 MHz on Artix-7 (−1 speed grade)</td><td>Vivado timing: WNS −12.644 ns (§7.3)</td><td class="c"><span class="pill bad">Not met</span></td></tr>
+    <tr><td class="mono">R-06</td><td>Use under 2 % of any device resource class</td><td>Max. 1.67 % (DSP48E1) (§7.2)</td><td class="c"><span class="pill ok">Met</span></td></tr>
+    <tr><td class="mono">R-07</td><td>Simple host interface: load, start, done, read; one-cycle <span class="mono">done</span> pulse</td><td>Protocol assertions in all core testbenches</td><td class="c"><span class="pill ok">Met</span></td></tr>
+    <tr><td class="mono">R-08</td><td>Regression runnable with free tools and in CI</td><td><span class="mono">make</span>; GitHub Actions workflow</td><td class="c"><span class="pill ok">Met</span></td></tr>
+  </table>
+  <div class="cap"><b>Table 1.</b> Requirements and compliance status at Rev 1.0.</div>
+
+  <h3><span class="n">2.1</span>Design parameters</h3>
+  <table class="t">
+    <tr><th>Parameter</th><th>Value</th><th>Note</th></tr>
+    <tr><td>Transform length <em>N</em></td><td>256</td><td>Fixed by ML-KEM</td></tr>
+    <tr><td>Modulus <em>q</em></td><td>3329 (12-bit coefficients)</td><td>3328 = 2<sup>8</sup> × 13</td></tr>
+    <tr><td>Root of unity ζ</td><td>17</td><td>17<sup>128</sup> ≡ −1, 17<sup>256</sup> ≡ 1 (mod 3329)</td></tr>
+    <tr><td>Stages × butterflies</td><td>7 × 128 = 896</td><td>Incomplete NTT (no 512-th root exists)</td></tr>
+    <tr><td>Barrett constants</td><td><em>k</em> = 24, <em>m</em> = 5039</td><td><em>m</em> = ⌊2<sup>24</sup>/3329⌋</td></tr>
+    <tr><td>Inverse scaling</td><td>128<sup>−1</sup> ≡ 3303; ζ<sub>1</sub>·3303 ≡ 1652</td><td>Folded into last INTT stage</td></tr>
+  </table>
+  <div class="cap"><b>Table 2.</b> Fixed design parameters.</div>
+</section>
+
+<!-- ======================= 3 BACKGROUND ======================= -->
+<section class="chapter" id="s3">
+  <h2><span class="n">3</span>Background: the NTT in ML-KEM</h2>
+  <p>ML-KEM represents keys and ciphertexts as polynomials in the ring <em>R<sub>q</sub></em> = ℤ<sub>q</sub>[<em>X</em>]/(<em>X</em><sup>256</sup> + 1) with <em>q</em> = 3329. Multiplying two such polynomials directly takes 256<sup>2</sup> = 65,536 coefficient products. The NTT, a discrete Fourier transform over ℤ<sub>q</sub>, maps each polynomial to a domain where multiplication is almost point-wise, reducing the cost to <em>O</em>(<em>n</em> log <em>n</em>). FIPS 203 defines the transform, its inverse and the twiddle factors exactly, so a conforming implementation must be bit-exact.</p>
+  <p>Because 512 does not divide <em>q</em> − 1, there is no 512-th root of unity modulo 3329, and <em>X</em><sup>256</sup> + 1 splits only into 128 quadratic factors. The ML-KEM NTT therefore stops after seven radix-2 stages, with pair distances <em>len</em> = 128, 64, …, 2. The twiddle factor for group <em>k</em> is</p>
+  <div class="eq">ζ<sub>k</sub> = 17<sup>BitRev<sub>7</sub>(k)</sup> mod 3329,&nbsp;&nbsp; k = 1 … 127<span class="no">(1)</span></div>
+  <p>The forward transform uses the Cooley-Tukey butterfly and the inverse uses the Gentleman-Sande butterfly, both modulo <em>q</em>:</p>
+  <div class="eq">CT:&nbsp; t = ζ·b,&nbsp;&nbsp; a′ = a + t,&nbsp;&nbsp; b′ = a − t<span class="no">(2)</span></div>
+  <div class="eq">GS:&nbsp; a′ = a + b,&nbsp;&nbsp; b′ = ζ·(b − a)<span class="no">(3)</span></div>
+  <p>The inverse walks the stages in reverse (<em>len</em> = 2 → 128), takes twiddles from ζ<sub>127</sub> down to ζ<sub>1</sub>, and finally multiplies every coefficient by 128<sup>−1</sup> mod <em>q</em>.</p>
+</section>
+
+<!-- ======================= 4 ARCHITECTURE ======================= -->
+<section class="chapter" id="s4">
+  <h2><span class="n">4</span>Architecture</h2>
+  <p>The core is an iterative, in-place design: one butterfly processes one coefficient pair at a time, reading from and writing back to a single dual-port memory. This minimises area at the cost of throughput, which suits a key-exchange workload where one transform is needed every few hundred microseconds rather than continuously.</p>
+  <figure>
+    <img src="figures/block.png" alt="Block diagram of ntt_core">
+    <figcaption><b>Figure 1.</b> Top-level block diagram. Port A serves the host while idle; both ports belong to the controller during a transform.</figcaption>
+  </figure>
+  <table class="t">
+    <tr><th>Module</th><th>Function</th><th>Implementation</th></tr>
+    <tr><td class="mono">ntt_core</td><td>Top level; host/controller memory multiplexing, INTT scaling select</td><td>Combinational muxes</td></tr>
+    <tr><td class="mono">ntt_controller</td><td>Sequences 7 stages × 128 butterflies; generates addresses and twiddle index</td><td>5-state FSM, 3-bit stage and 7-bit butterfly counters</td></tr>
+    <tr><td class="mono">ntt_memory</td><td>Holds 256 coefficients; two reads or two writes per cycle</td><td>True dual-port RAM → 1 × RAMB18E1</td></tr>
+    <tr><td class="mono">twiddle_rom</td><td>128 FIPS 203 twiddle factors</td><td>Combinational <span class="mono">case</span> → LUTs</td></tr>
+    <tr><td class="mono">butterfly</td><td>CT (forward) or GS (inverse) butterfly, selected by <span class="mono">mode</span></td><td>2 × <span class="mono">mod_mul</span>, adders, subtractors</td></tr>
+    <tr><td class="mono">mod_mul / barrett_reduce</td><td>12 × 12-bit product reduced mod 3329</td><td>DSP48E1 multipliers, one register</td></tr>
+    <tr><td class="mono">mod_add / mod_sub</td><td>Modular addition and subtraction</td><td>13-bit adder + one correction</td></tr>
+  </table>
+  <div class="cap"><b>Table 3.</b> Module hierarchy.</div>
+
+  <h3><span class="n">4.1</span>Host interface</h3>
+  <table class="t">
+    <tr><th>Signal</th><th class="c">Dir.</th><th class="c">Width</th><th>Description</th></tr>
+    <tr><td class="mono">clk, rst</td><td class="c">in</td><td class="c">1</td><td>Clock; synchronous active-high reset</td></tr>
+    <tr><td class="mono">start</td><td class="c">in</td><td class="c">1</td><td>One-cycle pulse; starts a transform</td></tr>
+    <tr><td class="mono">inverse</td><td class="c">in</td><td class="c">1</td><td>0 = NTT, 1 = INTT; sampled with <span class="mono">start</span></td></tr>
+    <tr><td class="mono">load_valid / load_addr / load_data</td><td class="c">in</td><td class="c">1 / 8 / 12</td><td>Write one coefficient while idle</td></tr>
+    <tr><td class="mono">load_ready</td><td class="c">out</td><td class="c">1</td><td>High when the core is idle</td></tr>
+    <tr><td class="mono">read_addr → read_data</td><td class="c">in → out</td><td class="c">8 → 12</td><td>Synchronous read, one-cycle latency</td></tr>
+    <tr><td class="mono">busy / done</td><td class="c">out</td><td class="c">1 / 1</td><td>Transform running / one-cycle completion pulse</td></tr>
+  </table>
+  <div class="cap"><b>Table 4.</b> <span class="mono">ntt_core</span> ports. The result stays in memory, so NTT → point-wise multiply → INTT needs no reload.</div>
+
+  <h3><span class="n">4.2</span>Controller</h3>
+  <figure class="narrow">
+    <img src="figures/fsm.png" alt="Controller state diagram">
+    <figcaption><b>Figure 2.</b> Controller state machine. CALC lasts two cycles because <span class="mono">mod_mul</span> has a registered output.</figcaption>
+  </figure>
+  <p>For stage <em>s</em> and butterfly counter <em>i</em>, all addresses are derived combinationally with shifts, masks and one adder:</p>
+  <div class="eq" style="margin-bottom:1mm">len = 128 ≫ s,&nbsp;&nbsp; block = i ≫ (7 − s)</div>
+  <div class="eq">addr<sub>A</sub> = (block ≪ (8 − s)) | (i &amp; (len − 1)),&nbsp;&nbsp; addr<sub>B</sub> = addr<sub>A</sub> + len<span class="no">(4)</span></div>
+  <p>The forward twiddle index is (1 ≪ <em>s</em>) | <em>block</em>. For the inverse transform the controller substitutes <em>s</em> → 6 − <em>s</em> and uses the descending index (2 ≪ <em>s</em>) − 1 − <em>block</em>, so a single schedule generator serves both directions.</p>
+</section>
+
+<!-- ======================= 5 DATAPATH ======================= -->
+<section class="chapter" id="s5">
+  <h2><span class="n">5</span>Datapath and modular arithmetic</h2>
+  <h3><span class="n">5.1</span>Barrett reduction</h3>
+  <p>Each butterfly multiplies two 12-bit residues, giving a product <em>P</em> ≤ 3328<sup>2</sup> = 11,075,584 &lt; 2<sup>24</sup>. Instead of dividing by 3329, <span class="mono">barrett_reduce</span> estimates the quotient with a constant multiplication and a shift:</p>
+  <div class="eq">q<sub>est</sub> = ⌊P · 5039 / 2<sup>24</sup>⌋,&nbsp;&nbsp; r = P − 3329 · q<sub>est</sub>,&nbsp;&nbsp; if r ≥ 3329: r ← r − 3329<span class="no">(5)</span></div>
+  <div class="callout">
+    <div class="h">Exhaustive proof of correctness</div>
+    All 11,075,585 possible products were evaluated. Before correction, <em>r</em> never exceeds 4,903 (&lt; 2<em>q</em>), so one conditional subtraction always suffices, and every result equals <em>P</em> mod 3329. The reducer contains no division, no data-dependent branch and no loop, so its timing does not depend on the operand values.
+  </div>
+  <h3><span class="n">5.2</span>Configurable butterfly</h3>
+  <p>In CT mode the first <span class="mono">mod_mul</span> computes ζ·<em>b</em> while <em>a</em> is delayed by one register to meet it; a modular adder and subtractor then produce <em>a</em>′ and <em>b</em>′. In GS mode the sum and difference are formed first, the difference is multiplied by ζ, and the sum passes through a second <span class="mono">mod_mul</span>. An output multiplexer selects the active mode. Both paths have one cycle of latency, so the controller schedule is identical for NTT and INTT.</p>
+  <h3><span class="n">5.3</span>Folding the inverse scaling</h3>
+  <p>Algorithm 10 ends with a separate pass that multiplies all 256 coefficients by 128<sup>−1</sup>. In this design that pass is eliminated. On the final inverse stage (<em>len</em> = 128) the core asserts <span class="mono">scale_en</span>, so the sum path multiplies by 3303, and it replaces ζ<sub>1</sub> with ζ<sub>1</sub> · 3303 mod 3329 = 1652, so the difference path is scaled in the same multiplication. Each coefficient passes through exactly one butterfly in that stage, so every output is scaled once, saving 256 cycles per inverse transform.</p>
+  <h3><span class="n">5.4</span>Bit widths</h3>
+  <table class="t">
+    <tr><th>Quantity</th><th>Range</th><th>Width</th></tr>
+    <tr><td>Coefficient product <span class="mono">prod_comb</span></td><td>≤ 11,075,584</td><td>24 bits</td></tr>
+    <tr><td>Barrett product <span class="mono">pm_product</span></td><td>&lt; 2<sup>24</sup> × 5039</td><td>37 bits</td></tr>
+    <tr><td>Remainder before correction <span class="mono">r_temp</span></td><td>≤ 4,903</td><td>25 bits (signed headroom)</td></tr>
+    <tr><td>Modular sum <span class="mono">sum_raw</span></td><td>≤ 6,656</td><td>13 bits</td></tr>
+    <tr><td>Stored coefficient</td><td>0 … 3328</td><td>12 bits</td></tr>
+  </table>
+  <div class="cap"><b>Table 5.</b> Intermediate widths. Every stored value is fully reduced; no lazy reduction is used.</div>
+</section>
+
+<!-- ======================= 6 VERIFICATION ======================= -->
+<section class="chapter" id="s6">
+  <h2><span class="n">6</span>Verification</h2>
+  <p>Verification is bottom-up: each arithmetic unit and storage block is checked in isolation before the integrated core is compared against a Python reference model that follows FIPS 203 Algorithms 9 and 10 line by line. All testbenches are self-checking and return a non-zero exit status on failure, which lets the same suite run in GitHub Actions on every push.</p>
+  <table class="t">
+    <tr><th>Testbench</th><th>Coverage</th><th class="r">Checks</th><th class="c">Result</th></tr>
+    <tr><td class="mono">barrett_reduce_tb</td><td>Boundary and 500 random products</td><td class="r">508</td><td class="c"><span class="pill ok">Pass</span></td></tr>
+    <tr><td class="mono">mod_mul_tb</td><td>Registered modular multiplication</td><td class="r">506</td><td class="c"><span class="pill ok">Pass</span></td></tr>
+    <tr><td class="mono">mod_add_tb</td><td>Addition, with and without wrap-around</td><td class="r">506</td><td class="c"><span class="pill ok">Pass</span></td></tr>
+    <tr><td class="mono">mod_sub_tb</td><td>Subtraction, with and without underflow</td><td class="r">507</td><td class="c"><span class="pill ok">Pass</span></td></tr>
+    <tr><td class="mono">butterfly_tb</td><td>110 CT and 107 GS cases incl. extremes</td><td class="r">217</td><td class="c"><span class="pill ok">Pass</span></td></tr>
+    <tr><td class="mono">memory_tb</td><td>Dual-port access to all 256 addresses</td><td class="r">458</td><td class="c"><span class="pill ok">Pass</span></td></tr>
+    <tr><td class="mono">twiddle_rom_tb</td><td>All 128 entries vs. 17<sup>BitRev7(k)</sup></td><td class="r">231</td><td class="c"><span class="pill ok">Pass</span></td></tr>
+    <tr><td class="mono">ntt_controller_tb</td><td>Address/twiddle triplets for NTT, INTT, NTT</td><td class="r">2,688</td><td class="c"><span class="pill ok">Pass</span></td></tr>
+    <tr><td class="mono">ntt_core_tb</td><td>15 forward vectors: zeros, impulses, ramp, alternating max, 10 random</td><td class="r">3,840</td><td class="c"><span class="pill ok">Pass</span></td></tr>
+    <tr><td class="mono">ntt_core_intt_tb</td><td>15 inverse vectors and 5 round trips INTT(NTT(x)) = x</td><td class="r">25</td><td class="c"><span class="pill ok">Pass</span></td></tr>
+    <tr><td class="mono">system_top_tb</td><td>Back-to-back transforms; reset asserted mid-transform</td><td class="r">2,560</td><td class="c"><span class="pill ok">Pass</span></td></tr>
+  </table>
+  <div class="cap"><b>Table 6.</b> Regression results, Icarus Verilog 12.0, 10 ns clock, design baseline <span class="mono">8d12b44</span>. Counts for core testbenches are coefficients or vectors compared.</div>
+
+  <h3><span class="n">6.1</span>Waveform walk-through</h3>
+  <p>Figure 3 shows the first butterflies of a forward NTT on the ramp input <em>f</em>[<em>i</em>] = <em>i</em>. Stage 0 pairs <em>i</em> with <em>i</em> + 128 and uses ζ<sub>1</sub> = 1729. For the first pair, <em>t</em> = 128 × 1729 mod 3329 = 1598, giving <em>a</em>′ = 1598 and <em>b</em>′ = −1598 mod 3329 = 1731, exactly the values written back at 133,395 ns. The next two butterflies give (3328, 3) and (1729, 1604), both confirmed by hand. Each butterfly occupies four clock cycles.</p>
+  <figure>
+    <img src="figures/wave_zoom.png" alt="Waveform of the first butterflies">
+    <figcaption><b>Figure 3.</b> Start of a forward transform on the ramp vector, from the simulation dump of <span class="mono">ntt_core_tb</span>.</figcaption>
+  </figure>
+  <figure>
+    <img src="figures/wave_full.png" alt="Waveform of the full transform">
+    <figcaption><b>Figure 4.</b> The complete transform: seven stages of 5.12 µs each; <span class="mono">start</span> at 133,355 ns, <span class="mono">done</span> at 169,205 ns.</figcaption>
+  </figure>
+  <figure>
+    <img src="figures/wave_end.png" alt="Waveform of the end of the transform">
+    <figcaption><b>Figure 5.</b> Completion: after the last write, <span class="mono">busy</span> falls and <span class="mono">done</span> is high for exactly one cycle.</figcaption>
+  </figure>
+</section>
+
+<!-- ======================= 7 RESULTS ======================= -->
+<section class="chapter cont" id="s7">
+  <h2><span class="n">7</span>Implementation results</h2>
+  <h3><span class="n">7.1</span>Latency and throughput</h3>
+  <p>Each butterfly takes four cycles (READ, two CALC, WRITE) and the DONE state adds one, so a transform takes 896 × 4 + 1 = <strong>3,585 cycles</strong>, measured identically for NTT and INTT in every testbench.</p>
+  <table class="t">
+    <tr><th>Clock</th><th class="r">Transform time</th><th class="r">Transforms / s</th><th>Note</th></tr>
+    <tr><td>44 MHz</td><td class="r">81.5 µs</td><td class="r">≈ 12,270</td><td>Synthesised limit at Rev 1.0</td></tr>
+    <tr><td>100 MHz</td><td class="r">35.85 µs</td><td class="r">≈ 27,890</td><td>Design target (requires NTT-01)</td></tr>
+  </table>
+  <div class="cap"><b>Table 7.</b> Latency and throughput for one 256-point transform.</div>
+
+  <h3><span class="n">7.2</span>Resource utilisation</h3>
+  <table class="t">
+    <tr><th>Resource</th><th class="r">Used</th><th class="r">Available</th><th class="r">Utilisation</th></tr>
+    <tr><td>Slice LUTs</td><td class="r">189</td><td class="r">63,400</td><td class="r">0.30 %</td></tr>
+    <tr><td>Slice registers</td><td class="r">40</td><td class="r">126,800</td><td class="r">0.03 %</td></tr>
+    <tr><td>Block RAM (RAMB18E1)</td><td class="r">1</td><td class="r">270</td><td class="r">0.37 %</td></tr>
+    <tr><td>DSP48E1</td><td class="r">4</td><td class="r">240</td><td class="r">1.67 %</td></tr>
+    <tr><td>F7 multiplexers</td><td class="r">12</td><td class="r">31,700</td><td class="r">0.04 %</td></tr>
+  </table>
+  <div class="cap"><b>Table 8.</b> Vivado 2018.3 out-of-context synthesis, <span class="mono">xc7a100tcsg324-1</span>. Estimated on-chip power 0.094 W (0.010 W dynamic, 0.084 W static).</div>
+  <div class="callout warn">
+    <div class="h">Reports predate the inverse mode</div>
+    The synthesis reports in <span class="mono">docs/</span> were generated for the forward-only core. The inverse mode adds a second modular multiplier to the butterfly, with its own Barrett reducer, plus the GS adder, subtractor and output multiplexers, so DSP and LUT counts will rise. Figures will be refreshed under issue NTT-03.
+  </div>
+
+  <h3><span class="n">7.3</span>Timing</h3>
+  <p>With a 10 ns constraint, Vivado reports a worst negative slack of −12.644 ns on twelve endpoints. The critical path is 22.604 ns long (70 % logic, 30 % routing) and crosses thirteen logic levels, four of them DSP48E1 slices in series:</p>
+  <pre>ntt_controller/bfly_q  →  twiddle-address logic  →  twiddle_rom
+  →  12×12 multiplier (DSP)  →  P × 5039 (DSP)  →  q_est × 3329 (DSP, DSP)
+  →  CARRY4 subtract and correct  →  mod_mul/result_reg</pre>
+  <p>The maximum frequency is therefore about 1 / (10 + 12.644) ns ≈ <strong>44 MHz</strong>. Hold timing is met (worst slack +0.275 ns). The path is long because the twiddle lookup, the full product and the complete reduction all fall between two registers; the reducer has no internal pipeline register.</p>
+</section>
+
+<!-- ======================= 8 ISSUES ======================= -->
+<section class="chapter" id="s8">
+  <h2><span class="n">8</span>Known issues and roadmap</h2>
+  <table class="t">
+    <tr><th style="width:16mm">ID</th><th class="c" style="width:20mm">Severity</th><th>Issue</th><th>Proposed resolution</th></tr>
+    <tr><td class="mono">NTT-01</td><td class="c"><span class="pill bad">High</span></td><td>Setup timing fails at 100 MHz (WNS −12.644 ns); max. ≈ 44 MHz.</td><td>Register the twiddle output and pipeline the Barrett reducer over two stages using DSP48E1 MREG/PREG; extend CALC accordingly. Expected latency cost: +1 to +2 cycles per butterfly.</td></tr>
+    <tr><td class="mono">NTT-02</td><td class="c"><span class="pill warn">Medium</span></td><td>Throughput limited to one butterfly every four cycles.</td><td>Pipeline the butterfly to accept a new pair each cycle with read/write address skew; target ≈ 900 cycles per transform.</td></tr>
+    <tr><td class="mono">NTT-03</td><td class="c"><span class="pill warn">Medium</span></td><td>Synthesis, timing and power reports reflect the forward-only design.</td><td>Re-run <span class="mono">make synth</span> on the current RTL and update <span class="mono">docs/*_synth.rpt</span>.</td></tr>
+    <tr><td class="mono">NTT-04</td><td class="c"><span class="pill info">Low</span></td><td>README states 100 MHz operation and “3 cycles per butterfly + 2”.</td><td>Update to the measured 4 cycles per butterfly + 1 and the synthesised frequency until NTT-01 closes.</td></tr>
+    <tr><td class="mono">NTT-05</td><td class="c"><span class="pill info">Low</span></td><td>No point-wise multiplication unit; NTT-domain products must be computed by the host.</td><td>Add a base-case multiplier for the 128 degree-1 products (FIPS 203 Algorithm 11) sharing the existing <span class="mono">mod_mul</span>.</td></tr>
+  </table>
+  <div class="cap"><b>Table 9.</b> Open issues at Rev 1.0.</div>
+  <h3><span class="n">8.1</span>Roadmap</h3>
+  <table class="t">
+    <tr><th style="width:24mm">Milestone</th><th>Content</th><th>Exit criterion</th></tr>
+    <tr><td>Rev 1.1</td><td>Timing closure (NTT-01), refreshed reports (NTT-03), documentation fixes (NTT-04)</td><td>WNS ≥ 0 at 10 ns; regression green</td></tr>
+    <tr><td>Rev 1.2</td><td>Point-wise multiplier (NTT-05); AXI4-Lite control and AXI4-Stream data wrapper</td><td>Full polynomial multiply verified vs. reference</td></tr>
+    <tr><td>Rev 2.0</td><td>Pipelined butterfly (NTT-02); on-board validation on an Artix-7 board</td><td>≈ 900 cycles per transform; hardware results match simulation</td></tr>
+  </table>
+  <div class="cap"><b>Table 10.</b> Planned revisions.</div>
+</section>
+
+<!-- ======================= 9 REPRODUCE ======================= -->
+<section class="chapter cont" id="s9">
+  <h2><span class="n">9</span>Reproducing the results</h2>
+  <p>Everything in Sections 6 and 7.1 can be reproduced with free tools on Linux, macOS or WSL:</p>
+  <pre>sudo apt install -y iverilog          # once
+make                                   # all 11 testbenches (Icarus Verilog)
+make test T=ntt_core_intt_tb           # one testbench
+make vectors                           # regenerate golden vectors from Python
+make report                            # rebuild figures and this PDF
+make synth                             # Vivado synthesis (requires Vivado)</pre>
+  <p>The figures in this report are generated from the simulation dump <span class="mono">ntt_core.vcd</span> written by <span class="mono">ntt_core_tb</span>, so they always reflect the RTL in the repository.</p>
+</section>
+
+<!-- ======================= A TWIDDLES ======================= -->
+<section class="chapter" id="sA">
+  <h2><span class="n">A</span>Twiddle factor table</h2>
+  <p>Contents of <span class="mono">twiddle_rom</span>: entry (<em>row</em> + <em>column</em>) holds ζ<sub>k</sub> = 17<sup>BitRev7(k)</sup> mod 3329. Values were checked programmatically against the RTL source and FIPS 203.</p>
+  {{ZETA_TABLE}}
+  <div class="cap" style="margin-top:2mm"><b>Table A1.</b> The 128 twiddle factors. Entry 0 (= 1) is stored but not used by either transform.</div>
+</section>
+
+<!-- ======================= B REFS ======================= -->
+<section class="chapter" id="sB">
+  <h2><span class="n">B</span>Repository map, glossary and references</h2>
+  <div class="two">
+    <div>
+      <h3 style="margin-top:0">Repository map</h3>
+      <table class="t">
+        <tr><th>Path</th><th>Contents</th></tr>
+        <tr><td class="mono">rtl/arith/</td><td>Barrett reducer, modular multiply, add, subtract</td></tr>
+        <tr><td class="mono">rtl/ntt/</td><td>Core, controller, memory, twiddle ROM, butterfly</td></tr>
+        <tr><td class="mono">tb/</td><td>Unit, core and system testbenches</td></tr>
+        <tr><td class="mono">python/reference/</td><td>Golden model and vector generator</td></tr>
+        <tr><td class="mono">vectors/</td><td>15 NTT and 15 INTT golden vectors</td></tr>
+        <tr><td class="mono">scripts/</td><td>Regression, synthesis Tcl, constraints</td></tr>
+        <tr><td class="mono">docs/</td><td>Synthesis reports, architecture, interface</td></tr>
+        <tr><td class="mono">report/technical/</td><td>This report: source, figures, build script</td></tr>
+      </table>
+    </div>
+    <div>
+      <h3 style="margin-top:0">Glossary</h3>
+      <table class="t">
+        <tr><th>Term</th><th>Meaning</th></tr>
+        <tr><td>ML-KEM</td><td>Module-Lattice-Based KEM (FIPS 203), formerly Kyber</td></tr>
+        <tr><td>NTT / INTT</td><td>Number Theoretic Transform / its inverse</td></tr>
+        <tr><td>CT / GS</td><td>Cooley-Tukey / Gentleman-Sande butterfly</td></tr>
+        <tr><td>ζ (zeta)</td><td>Twiddle factor, a power of 17 mod 3329</td></tr>
+        <tr><td>Barrett</td><td>Division-free modular reduction by constant multiply and shift</td></tr>
+        <tr><td>WNS</td><td>Worst negative slack in static timing analysis</td></tr>
+        <tr><td>OOC</td><td>Out-of-context synthesis (no I/O placement)</td></tr>
+      </table>
+    </div>
+  </div>
+  <h3>References</h3>
+  <table class="t" style="font-size:8.2pt">
+    <tr><td style="width:8mm">[1]</td><td>NIST, <em>Module-Lattice-Based Key-Encapsulation Mechanism Standard</em>, FIPS 203, August 2024.</td></tr>
+    <tr><td>[2]</td><td>P. Barrett, “Implementing the Rivest Shamir and Adleman public key encryption algorithm on a standard digital signal processor,” <em>CRYPTO ’86</em>, LNCS 263, Springer, 1987.</td></tr>
+    <tr><td>[3]</td><td>J. W. Cooley and J. W. Tukey, “An algorithm for the machine calculation of complex Fourier series,” <em>Math. Comp.</em> 19(90), 1965.</td></tr>
+    <tr><td>[4]</td><td>W. M. Gentleman and G. Sande, “Fast Fourier transforms — for fun and profit,” <em>AFIPS Fall Joint Computer Conf.</em>, 1966.</td></tr>
+    <tr><td>[5]</td><td>IEEE Std 1800-2017, <em>SystemVerilog — Unified Hardware Design, Specification, and Verification Language</em>.</td></tr>
+    <tr><td>[6]</td><td>Xilinx, <em>7 Series DSP48E1 Slice User Guide</em>, UG479.</td></tr>
+  </table>
+</section>
+
+</body>
+</html>
